@@ -69,6 +69,15 @@ dialog p{color:var(--muted);font-size:13px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 #modTime{width:80px}
 select{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:8px;padding:9px;flex:1}
+.actions{position:absolute;right:16px;display:flex;gap:6px}
+#help{padding:5px 12px;font-size:13px;background:var(--field)}
+#logout{position:static}
+@media(max-width:640px){.actions{right:8px}#help,#logout{padding:5px 8px;font-size:12px}}
+#log>div.join{min-height:0;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px}
+.heart{display:block;width:max-content;margin-top:2px;padding:0 8px;font-size:13px;line-height:20px;background:none;color:var(--muted)}
+.heart.has{background:var(--field)}
+.heart.mine{color:#ff5c7a}
+@media(hover:hover){.heart:not(.has){opacity:0}#log>div:hover .heart,.heart:focus-visible{opacity:1}}
 </style>
 <div id="auth"><div class="card">
   <h1>Welcome to itzmrolas chat</h1>
@@ -78,13 +87,13 @@ select{font:inherit;color:var(--text);background:var(--field);border:0;border-ra
 </div></div>
 <div id="app" hidden>
   <div id="me" hidden></div>
-  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><button id="logout">Sign out</button></header><div id="log"></div><form id="send" onsubmit="return false"><label title="Send a picture"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="file" type="file" accept="image/*" hidden></label><input id="text" maxlength="1000" autocomplete="off"><button>Send</button></form></main>
+  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><label title="Send a picture"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="file" type="file" accept="image/*" hidden></label><input id="text" maxlength="1000" autocomplete="off"><button>Send</button></form></main>
   <aside id="people"></aside>
 </div>
 <dialog id="mod">
   <h2 id="modName"></h2><p id="modState"></p>
   <div class="row"><input id="modTime" type="number" min="1" value="10" aria-label="Timeout length"><select id="modUnit" aria-label="Time unit"><option value="60000">minutes</option><option value="3600000">hours</option><option value="86400000">days</option></select><button id="modMute">Timeout</button></div>
-  <div class="row"><button id="modBan">Ban</button><button id="modUnban">Unban</button><button id="modClose">Cancel</button></div>
+  <div class="row"><button id="modEmail">See Email</button><button id="modBan">Ban</button><button id="modUnban">Unban</button><button id="modClose">Cancel</button></div>
 </dialog>
 <script>
 const report = m => alert('Chat error: ' + m);
