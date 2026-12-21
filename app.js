@@ -21,7 +21,11 @@ const el = (tag, text, click) => {
 function row(d) {
   const m = d.data({ serverTimestamps: 'estimate' });
   const r = el('div', ''), when = m.time.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-  r.append(m.name, el('small', when + (m.edited ? ' (edited)' : '')));
+const avatar = el('img', '');
+avatar.src = m.uid === me.uid ? (me.photoURL || '') : (m.photoURL || '');
+avatar.alt = '';
+avatar.className = 'avatar';
+r.append(avatar, m.name, el('small', when + (m.edited ? ' (edited)' : '')));
   if (m.uid === me.uid || isAdmin()) {
     const tools = el('span', '');
     if (m.uid === me.uid && m.text) tools.append(el('button', 'edit', () => {
@@ -40,7 +44,14 @@ function row(d) {
   }
   return r;
 }
-const post = extra => addDoc(messages, { uid: me.uid, name: me.displayName, text: '', time: serverTimestamp(), ...extra }).catch(fail);
+const post = extra => addDoc(messages, {
+  uid: me.uid,
+  name: me.displayName,
+  photoURL: me.photoURL,
+  text: '',
+  time: serverTimestamp(),
+  ...extra
+}).catch(fail);
 async function cleanup() {
   const old = await getDocs(query(messages, where('time', '<', new Date(Date.now() - WEEK - 60000)), limit(200)));
   await Promise.all(old.docs.map(d => deleteDoc(d.ref)));
