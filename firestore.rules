@@ -31,6 +31,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /emails/{uid} {
+      allow read: if isAdmin();
+      allow write: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['email']) &&
+        request.resource.data.email == request.auth.token.email;
+    }
+
     match /users/{uid} {
       allow read: if request.auth != null && !banned();
       allow write: if request.auth != null && !banned() &&
@@ -42,12 +49,13 @@ service cloud.firestore {
       allow read: if request.auth != null && !banned();
 
       allow create: if request.auth != null && !muted() &&
-        request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'time', 'img', 'photoURL']) &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'time', 'img', 'photoURL', 'join']) &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.time == request.time &&
         request.resource.data.text is string &&
         request.resource.data.text.size() <= 1000 &&
         (request.resource.data.text.size() > 0 ||
+          request.resource.data.get('join', false) == true ||
           request.resource.data.get('img', '').matches('data:image/jpeg;base64,.*')) &&
         request.resource.data.get('img', '').size() <= 700000 &&
         clean(request.resource.data.text);
@@ -59,6 +67,14 @@ service cloud.firestore {
         request.resource.data.text.size() > 0 &&
         request.resource.data.text.size() <= 1000 &&
         clean(request.resource.data.text);
+
+      // hearts: you can only add or remove your own
+      allow update: if request.auth != null && !muted() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts']) &&
+        request.resource.data.hearts is list &&
+        request.resource.data.hearts.size() == request.resource.data.hearts.toSet().size() &&
+        request.resource.data.hearts.toSet().difference(resource.data.get('hearts', []).toSet()).hasOnly([request.auth.uid]) &&
+        resource.data.get('hearts', []).toSet().difference(request.resource.data.hearts.toSet()).hasOnly([request.auth.uid]);
 
       allow delete: if request.auth != null && !banned() &&
         (resource.data.uid == request.auth.uid ||
