@@ -6,10 +6,40 @@ const ADMIN = 'aleksanderswigost@gmail.com';
 
 const app = initializeApp(window.firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const fail = e => alert(e.code === 'permission-denied' ? 'Not allowed: banned word, or the Firebase rules are out of date' : e.message);
+const fail = e => alert(e.code === 'permission-denied' ? 'Not allowed: the Firebase rules may be out of date' : e.message);
+const badWord = text => /nigger|nigga/i.test(text); // keep in step with clean() in firestore.rules
 const messages = collection(db, 'channels', 'general', 'messages');
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 let me, stop = [], timers = [];
+let myBan, bans = new Map(), people = [], msgs = [];
+
+// a ban has until: null, a timeout has an end time
+const active = b => !!b && (b.until === null || b.until.toMillis() > Date.now());
+const banText = b => b.until === null ? 'Banned' : 'Timed out until ' + b.until.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+const restrict = (uid, name, until) => setDoc(doc(db, 'bans', uid), { name, until }).catch(fail);
+const unban = uid => deleteDoc(doc(db, 'bans', uid)).catch(fail);
+const blocked = text => {
+  if (active(myBan)) alert(banText(myBan));
+  else if (badWord(text)) alert('BANNED WORD');
+  else return false;
+  return true;
+};
+function moderate(uid, name) {
+  const b = bans.get(uid), on = active(b);
+  $('modName').textContent = name;
+  $('modState').textContent = on ? banText(b) : '';
+  $('modUnban').hidden = !on;
+  $('modBan').hidden = on && b.until === null;
+  $('modBan').onclick = () => { restrict(uid, name, null); $('mod').close(); };
+  $('modUnban').onclick = () => { unban(uid); $('mod').close(); };
+  $('modMute').onclick = () => {
+    const ms = Number($('modTime').value) * Number($('modUnit').value);
+    if (!(ms > 0 && ms <= 365 * 86400000)) return alert('Enter a time between 1 minute and 365 days');
+    restrict(uid, name, new Date(Date.now() + ms));
+    $('mod').close();
+  };
+  $('mod').showModal();
+}
 
 const isAdmin = () => me.email === ADMIN;
 const el = (tag, text, click) => {
@@ -33,27 +63,6 @@ function avatarFor(name, url) {
   img.src = url;
   return img;
 }
-function person(name, url, online) {
-  const box = el('span', '');
-  box.className = online ? 'pfp online' : 'pfp';
-  box.append(avatarFor(name, url));
-  return box;
-}
-// browsers only allow sound after a click or key press
-let audio;
-['pointerdown', 'keydown'].forEach(type => addEventListener(type, () => { audio ||= new AudioContext(); audio.resume(); }));
-function ding() {
-  if (audio?.state !== 'running') return;
-  [660, 990].forEach((pitch, i) => {
-    const osc = audio.createOscillator(), vol = audio.createGain(), t = audio.currentTime + i * 0.09;
-    osc.frequency.value = pitch;
-    vol.gain.setValueAtTime(0.0001, t);
-    vol.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
-    vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-    osc.connect(vol).connect(audio.destination);
-    osc.start(t); osc.stop(t + 0.25);
-  });
-}
 function menuFor(d, m) {
   const menu = el('details', ''), items = el('div', ''), dots = el('summary', '⋯');
   menu.className = 'menu';
@@ -62,9 +71,14 @@ function menuFor(d, m) {
   const item = (label, run) => items.append(el('button', label, () => { menu.open = false; run(); }));
   if (m.uid === me.uid && m.text) item('Edit', () => {
     const text = prompt('Edit message', m.text)?.trim();
-    if (text) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
+    if (text && !blocked(text)) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
   });
-  item('Delete', () => { if (confirm('Delete this message?')) deleteDoc(d.ref).catch(fail); });
+  item('Delete', () => deleteDoc(d.ref).catch(fail));
+  if (isAdmin() && m.uid !== me.uid) {
+    if (active(bans.get(m.uid))) item('Unban', () => unban(m.uid));
+    else item('Ban', () => restrict(m.uid, m.name, null));
+    item('Timeout…', () => moderate(m.uid, m.name));
+  }
   menu.append(dots, items);
   menu.ontoggle = () => { if (menu.open) items.scrollIntoView({ block: 'nearest' }); };
   return menu;
@@ -87,7 +101,33 @@ function row(d) {
   }
   return r;
 }
-const post = extra => addDoc(messages, {
+function render() {
+  const open = $('log').querySelector('.menu[open]')?.dataset.id;
+  $('log').replaceChildren(...msgs.map(row));
+  // keep the menu open when the list is redrawn
+  $('log').querySelector(`.menu[data-id="${open}"]`)?.setAttribute('open', '');
+}
+function member(uid, name, photo, note) {
+  const n = el('div', ''), label = el('span', note ? `${name} (${note})` : name);
+  n.className = 'member';
+  n.title = note || name;
+  n.append(avatarFor(name, photo), label);
+  if (isAdmin() && uid !== me.uid) {
+    n.classList.add('clickable');
+    n.tabIndex = 0;
+    n.onclick = () => moderate(uid, name);
+    n.onkeydown = e => { if (e.key === 'Enter') n.click(); };
+  }
+  return n;
+}
+function renderPeople() {
+  const restricted = [...bans].filter(([, b]) => active(b));
+  const online = people.filter(u => Date.now() - u.seen.toMillis() < 150000 && !active(bans.get(u.uid)));
+  $('people').replaceChildren(el('p', 'Online'), ...online.map(u => member(u.uid, u.name, u.photoURL)));
+  if (restricted.length) $('people').append(el('p', 'Banned / timed out'),
+    ...restricted.map(([uid, b]) => member(uid, b.name, people.find(u => u.uid === uid)?.photoURL, banText(b))));
+}
+const post = extra => !blocked(extra.text || '') && addDoc(messages, {
   uid: me.uid,
   name: me.displayName,
   photoURL: myPhoto(),
@@ -104,47 +144,60 @@ async function cleanup() {
 addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
 $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $('err').textContent = e.message);
 $('logout').onclick = () => signOut(auth);
+$('modClose').onclick = () => $('mod').close();
 onAuthStateChanged(auth, user => {
   me = user;
   $('auth').hidden = !!user;
   $('app').hidden = !user;
   stop.forEach(f => f()); stop = [];
   timers.forEach(clearInterval); timers = [];
+  myBan = null; bans = new Map(); people = []; msgs = [];
+  $('mod').close();
   $('log').replaceChildren();
+  $('people').replaceChildren();
   if (!user) return;
-  $('title').textContent = 'general';
-  $('me').replaceChildren(person(user.displayName, myPhoto(), true), el('span', user.displayName));
-  $('text').placeholder = 'Message #general';
-  const ping = () => setDoc(doc(db, 'users', user.uid), { name: user.displayName, photoURL: myPhoto(), seen: serverTimestamp() }).catch(() => {});
+  $('title').textContent = 'itzmrolas chat';
+  $('text').placeholder = 'Message';
+  const isBanned = () => myBan?.until === null;
+  const ping = () => { if (!isBanned()) setDoc(doc(db, 'users', user.uid), { name: user.displayName, photoURL: myPhoto(), seen: serverTimestamp() }).catch(() => {}); };
   const tidy = () => cleanup().catch(console.error);
+  // permission-denied here means we were just banned, which the ban listener handles
+  const denied = e => { if (e.code !== 'permission-denied') fail(e); };
+  let offMessages, offUsers;
+  const disconnect = () => { offMessages?.(); offUsers?.(); offMessages = offUsers = null; };
   const listen = () => {
-    stop[0]?.();
-    let last; // time of the newest message already shown
-    stop[0] = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - WEEK)), orderBy('time'), limitToLast(100)), snap => {
-      const time = d => d.data({ serverTimestamps: 'estimate' }).time.toMillis();
-      if (last !== undefined && snap.docChanges().some(c => c.type === 'added' && c.doc.data().uid !== me.uid && time(c.doc) > last)) ding();
-      last = Math.max(last || 0, ...snap.docs.map(time));
-      const open = $('log').querySelector('.menu[open]')?.dataset.id;
-      $('log').replaceChildren(...snap.docs.map(row));
+    offMessages?.();
+    offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - WEEK)), orderBy('time'), limitToLast(100)), snap => {
+      msgs = snap.docs;
+      render();
       $('log').scrollTop = $('log').scrollHeight;
-      // keep the menu open when new messages arrive
-      $('log').querySelector(`.menu[data-id="${open}"]`)?.setAttribute('open', '');
-    }, fail);
+    }, denied);
   };
-  listen(); ping(); tidy();
-  timers = [setInterval(ping, 60000), setInterval(() => { tidy(); listen(); }, 3600000)];
-  stop.push(onSnapshot(collection(db, 'users'), snap => {
-    const all = snap.docs.map(d => d.data({ serverTimestamps: 'estimate' }));
-    const isOnline = u => Date.now() - u.seen.toMillis() < 150000;
-    const group = (label, list, on) => list.length ? [el('p', `${label}: ${list.length}`), ...list.map(u => {
-      const member = el('div', '');
-      member.className = on ? 'member' : 'member off';
-      member.title = u.name;
-      member.append(person(u.name, u.photoURL, on), el('span', u.name));
-      return member;
-    })] : [];
-    $('people').replaceChildren(...group('Online', all.filter(isOnline), true), ...group('Offline', all.filter(u => !isOnline(u)), false));
+  const connect = () => {
+    listen(); ping(); tidy();
+    offUsers = onSnapshot(collection(db, 'users'), s => {
+      people = s.docs.map(d => ({ uid: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+      renderPeople();
+    }, denied);
+  };
+  stop.push(disconnect, onSnapshot(doc(db, 'bans', user.uid), s => {
+    myBan = s.exists() ? s.data() : null;
+    $('send').hidden = isBanned();
+    if (isBanned()) {
+      disconnect();
+      msgs = [];
+      $('log').replaceChildren(el('div', 'You are banned from this chat.'));
+      $('people').replaceChildren();
+    } else if (!offMessages) connect();
   }, fail));
+  if (isAdmin()) stop.push(onSnapshot(collection(db, 'bans'), s => {
+    bans = new Map(s.docs.map(d => [d.id, d.data()]));
+    render(); renderPeople();
+  }, fail));
+  timers = [
+    setInterval(() => { ping(); if (!isBanned()) renderPeople(); }, 60000),
+    setInterval(() => { if (!isBanned()) { tidy(); listen(); } }, 3600000)
+  ];
 });
 $('send').onsubmit = e => {
   e.preventDefault();
