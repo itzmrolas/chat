@@ -18,6 +18,8 @@ const el = (tag, text, click) => {
   if (click) { n.type = 'button'; n.onclick = click; }
   return n;
 };
+// me.photoURL can stay stuck on the first sign-in's picture, so prefer Google's own copy
+const myPhoto = () => me.providerData.find(p => p.providerId === 'google.com')?.photoURL || me.photoURL || '';
 function avatarFor(name, url) {
   const letter = el('span', [...(name?.trim() || '?')][0].toUpperCase());
   letter.className = 'avatar letter';
@@ -25,6 +27,7 @@ function avatarFor(name, url) {
   const img = el('img', '');
   img.className = 'avatar';
   img.alt = '';
+  img.draggable = false;
   img.referrerPolicy = 'no-referrer'; // Google often refuses photos requested with a referrer
   img.onerror = () => img.replaceWith(letter);
   img.src = url;
@@ -50,7 +53,7 @@ function row(d) {
   const r = el('div', ''), when = m.time.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
   const header = el('div', '');
   header.className = 'message-header';
-  header.append(avatarFor(m.name, m.uid === me.uid ? me.photoURL : m.photoURL), el('strong', m.name));
+  header.append(avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), el('strong', m.name));
   if (m.uid === me.uid || isAdmin()) header.append(menuFor(d, m));
   header.append(el('small', when + (m.edited ? ' (edited)' : '')));
   r.append(header);
@@ -66,7 +69,7 @@ function row(d) {
 const post = extra => addDoc(messages, {
   uid: me.uid,
   name: me.displayName,
-  photoURL: me.photoURL,
+  photoURL: myPhoto(),
   text: '',
   time: serverTimestamp(),
   ...extra
