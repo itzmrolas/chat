@@ -12,17 +12,36 @@ service cloud.firestore {
       return !text.lower().matches('(?s).*(nigger|nigga).*');
     }
 
+    function banPath() {
+      return /databases/$(database)/documents/bans/$(request.auth.uid);
+    }
+
+    // until == null is a ban, a timestamp is a timeout
+    function banned() {
+      return exists(banPath()) && get(banPath()).data.until == null;
+    }
+
+    function muted() {
+      return exists(banPath()) &&
+        (get(banPath()).data.until == null || get(banPath()).data.until > request.time);
+    }
+
+    match /bans/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
     match /users/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null &&
+      allow read: if request.auth != null && !banned();
+      allow write: if request.auth != null && !banned() &&
         request.auth.uid == uid &&
         request.resource.data.seen == request.time;
     }
 
     match /channels/general/messages/{id} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && !banned();
 
-      allow create: if request.auth != null &&
+      allow create: if request.auth != null && !muted() &&
         request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'time', 'img', 'photoURL']) &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.time == request.time &&
@@ -33,7 +52,7 @@ service cloud.firestore {
         request.resource.data.get('img', '').size() <= 700000 &&
         clean(request.resource.data.text);
 
-      allow update: if request.auth != null &&
+      allow update: if request.auth != null && !muted() &&
         resource.data.uid == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited']) &&
         request.resource.data.text is string &&
@@ -41,7 +60,7 @@ service cloud.firestore {
         request.resource.data.text.size() <= 1000 &&
         clean(request.resource.data.text);
 
-      allow delete: if request.auth != null &&
+      allow delete: if request.auth != null && !banned() &&
         (resource.data.uid == request.auth.uid ||
          isAdmin() ||
          resource.data.time < request.time - duration.value(7, 'd'));
