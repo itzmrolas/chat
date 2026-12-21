@@ -6,10 +6,10 @@ const ADMIN = 'aleksanderswigost@gmail.com';
 
 const app = initializeApp(window.firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const fail = e => alert(e.message);
+const fail = e => alert(e.code === 'permission-denied' ? 'Not allowed: banned word, or the Firebase rules are out of date' : e.message);
 const messages = collection(db, 'channels', 'general', 'messages');
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-let me, words = [], stop = [], timers = [];
+let me, stop = [], timers = [];
 
 const isAdmin = () => me.email === ADMIN;
 const el = (tag, text, click) => {
@@ -17,11 +17,6 @@ const el = (tag, text, click) => {
   n.textContent = text;
   if (click) { n.type = 'button'; n.onclick = click; }
   return n;
-};
-const blocked = text => {
-  const hit = words.some(w => text.toLowerCase().includes(w));
-  if (hit) alert('Your message has a banned word');
-  return hit;
 };
 function row(d) {
   const m = d.data({ serverTimestamps: 'estimate' });
@@ -31,7 +26,7 @@ function row(d) {
     const tools = el('span', '');
     if (m.uid === me.uid && m.text) tools.append(el('button', 'edit', () => {
       const text = prompt('Edit message', m.text)?.trim();
-      if (text && !blocked(text)) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
+      if (text) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
     }));
     tools.append(el('button', 'delete', () => { if (confirm('Delete this message?')) deleteDoc(d.ref).catch(fail); }));
     r.append(tools);
@@ -63,7 +58,6 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
   $('title').textContent = 'itzmrolas chat';
   $('text').placeholder = 'Message';
-  $('ban').hidden = !isAdmin();
   const ping = () => setDoc(doc(db, 'users', user.uid), { name: user.displayName, seen: serverTimestamp() }).catch(() => {});
   const tidy = () => cleanup().catch(console.error);
   const listen = () => {
@@ -75,22 +69,15 @@ onAuthStateChanged(auth, user => {
   };
   listen(); ping(); tidy();
   timers = [setInterval(ping, 60000), setInterval(() => { tidy(); listen(); }, 3600000)];
-  stop.push(onSnapshot(doc(db, 'settings', 'banned'), s => words = s.data()?.words ?? [], fail));
   stop.push(onSnapshot(collection(db, 'users'), s => {
     $('people').textContent = s.docs.map(d => d.data({ serverTimestamps: 'estimate' }))
       .filter(u => Date.now() - u.seen.toMillis() < 150000).map(u => u.name).join('\n');
   }, fail));
 });
-$('ban').onclick = () => {
-  const input = prompt('Banned words, separated by commas', words.join(', '));
-  if (input === null) return;
-  const list = input.toLowerCase().split(',').map(w => w.replace(/[^\p{L}\p{N} ]/gu, '').trim()).filter(Boolean);
-  setDoc(doc(db, 'settings', 'banned'), { words: list }).catch(fail);
-};
 $('send').onsubmit = e => {
   e.preventDefault();
   const text = $('text').value.trim();
-  if (!text || blocked(text)) return;
+  if (!text) return;
   post({ text });
   $('text').value = '';
 };

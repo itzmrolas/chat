@@ -4,14 +4,12 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null && request.auth.token.email == 'aleksanderswigost@gmail.com';
     }
-    function clean(text) {
-      let path = /databases/$(database)/documents/settings/banned;
-      return !exists(path) || get(path).data.words.size() == 0
-        || !text.lower().matches('(?s).*(' + get(path).data.words.join('|') + ').*');
+    // BANNED WORDS: lowercase, in quotes, separated by commas
+    function bannedWords() {
+      return ['badword1', 'badword2'];
     }
-    match /settings/banned {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+    function clean(text) {
+      return !text.lower().matches('(?s).*(' + bannedWords().join('|') + ').*');
     }
     match /users/{uid} {
       allow read: if request.auth != null;
