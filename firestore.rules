@@ -6,7 +6,7 @@ service cloud.firestore {
     }
     // BANNED WORDS: lowercase, in quotes, separated by commas
     function bannedWords() {
-      return ['badword1', 'badword2'];
+      return ['nigger', 'nigga'];
     }
     function clean(text) {
       return !text.lower().matches('(?s).*(' + bannedWords().join('|') + ').*');
