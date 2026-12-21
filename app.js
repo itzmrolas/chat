@@ -18,27 +18,43 @@ const el = (tag, text, click) => {
   if (click) { n.type = 'button'; n.onclick = click; }
   return n;
 };
+function avatarFor(name, url) {
+  const letter = el('span', [...(name?.trim() || '?')][0].toUpperCase());
+  letter.className = 'avatar letter';
+  if (!url) return letter;
+  const img = el('img', '');
+  img.className = 'avatar';
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer'; // Google often refuses photos requested with a referrer
+  img.onerror = () => img.replaceWith(letter);
+  img.src = url;
+  return img;
+}
+function menuFor(d, m) {
+  const menu = el('details', ''), items = el('div', ''), dots = el('summary', '⋯');
+  menu.className = 'menu';
+  menu.dataset.id = d.id;
+  dots.title = 'Message options';
+  const item = (label, run) => items.append(el('button', label, () => { menu.open = false; run(); }));
+  if (m.uid === me.uid && m.text) item('Edit', () => {
+    const text = prompt('Edit message', m.text)?.trim();
+    if (text) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
+  });
+  item('Delete', () => { if (confirm('Delete this message?')) deleteDoc(d.ref).catch(fail); });
+  menu.append(dots, items);
+  menu.ontoggle = () => { if (menu.open) items.scrollIntoView({ block: 'nearest' }); };
+  return menu;
+}
 function row(d) {
   const m = d.data({ serverTimestamps: 'estimate' });
   const r = el('div', ''), when = m.time.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-const avatar = el('img', '');
-avatar.src = m.uid === me.uid ? (me.photoURL || '') : (m.photoURL || '');
-avatar.alt = '';
-avatar.className = 'avatar';
-const header = el('div', '');
-header.className = 'message-header';
-header.append(avatar, el('strong', m.name), el('small', when + (m.edited ? ' (edited)' : '')));
-r.append(header);
-  if (m.uid === me.uid || isAdmin()) {
-    const tools = el('span', '');
-    if (m.uid === me.uid && m.text) tools.append(el('button', 'edit', () => {
-      const text = prompt('Edit message', m.text)?.trim();
-      if (text) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
-    }));
-    tools.append(el('button', 'delete', () => { if (confirm('Delete this message?')) deleteDoc(d.ref).catch(fail); }));
-    r.append(tools);
-  }
-  if (m.text) r.append('\n' + m.text);
+  const header = el('div', '');
+  header.className = 'message-header';
+  header.append(avatarFor(m.name, m.uid === me.uid ? me.photoURL : m.photoURL), el('strong', m.name));
+  if (m.uid === me.uid || isAdmin()) header.append(menuFor(d, m));
+  header.append(el('small', when + (m.edited ? ' (edited)' : '')));
+  r.append(header);
+  if (m.text) r.append(m.text);
   if (m.img?.startsWith('data:image/jpeg;base64,')) {
     const img = el('img', '');
     img.src = m.img;
@@ -60,6 +76,8 @@ async function cleanup() {
   await Promise.all(old.docs.map(d => deleteDoc(d.ref)));
 }
 
+// clicking anywhere else closes the menu
+addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
 $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $('err').textContent = e.message);
 $('logout').onclick = () => signOut(auth);
 onAuthStateChanged(auth, user => {
@@ -77,8 +95,11 @@ onAuthStateChanged(auth, user => {
   const listen = () => {
     stop[0]?.();
     stop[0] = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - WEEK)), orderBy('time'), limitToLast(100)), snap => {
+      const open = $('log').querySelector('.menu[open]')?.dataset.id;
       $('log').replaceChildren(...snap.docs.map(row));
       $('log').scrollTop = $('log').scrollHeight;
+      // keep the menu open when new messages arrive
+      $('log').querySelector(`.menu[data-id="${open}"]`)?.setAttribute('open', '');
     }, fail);
   };
   listen(); ping(); tidy();
