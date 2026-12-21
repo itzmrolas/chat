@@ -25,7 +25,10 @@ const avatar = el('img', '');
 avatar.src = m.uid === me.uid ? (me.photoURL || '') : (m.photoURL || '');
 avatar.alt = '';
 avatar.className = 'avatar';
-r.append(avatar, m.name, el('small', when + (m.edited ? ' (edited)' : '')));
+const header = el('div', '');
+header.className = 'message-header';
+header.append(avatar, el('strong', m.name), el('small', when + (m.edited ? ' (edited)' : '')));
+r.append(header);
   if (m.uid === me.uid || isAdmin()) {
     const tools = el('span', '');
     if (m.uid === me.uid && m.text) tools.append(el('button', 'edit', () => {
