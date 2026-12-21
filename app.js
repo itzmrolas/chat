@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limitToLast, where, getDocs, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
+import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDoc, arrayUnion, arrayRemove, onSnapshot, query, orderBy, limitToLast, where, getDocs, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
 
 const ADMIN = 'aleksanderswigost@gmail.com';
 
@@ -12,6 +12,7 @@ const messages = collection(db, 'channels', 'general', 'messages');
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 let me, stop = [], timers = [];
 let myBan, bans = new Map(), people = [], msgs = [];
+let stick = true, lastId; // stick: keep the chat scrolled to the newest message
 
 // a ban has until: null, a timeout has an end time
 const active = b => !!b && (b.until === null || b.until.toMillis() > Date.now());
@@ -24,9 +25,28 @@ const blocked = text => {
   else return false;
   return true;
 };
+const HELP = 'If you have any questions, need help or want to report someone, please contact aleksanderswigost@gmail.com';
+async function seeEmail(uid, name) {
+  try {
+    const s = await getDoc(doc(db, 'emails', uid));
+    alert(s.exists() ? `${name}: ${s.data().email}` : `No email saved for ${name} yet. It is saved the next time they open the chat.`);
+  } catch (e) { fail(e); }
+}
+function heartButton(d, m) {
+  const hearts = m.hearts || [], mine = hearts.includes(me.uid);
+  const b = el('button', (mine ? '♥' : '♡') + (hearts.length ? ' ' + hearts.length : ''), () => {
+    if (active(myBan)) return alert(banText(myBan));
+    updateDoc(d.ref, { hearts: mine ? arrayRemove(me.uid) : arrayUnion(me.uid) }).catch(fail);
+  });
+  b.className = 'heart' + (hearts.length ? ' has' : '') + (mine ? ' mine' : '');
+  b.title = mine ? 'Remove heart' : 'Heart';
+  b.setAttribute('aria-pressed', mine);
+  return b;
+}
 function moderate(uid, name) {
   const b = bans.get(uid), on = active(b);
   $('modName').textContent = name;
+  $('modEmail').onclick = () => seeEmail(uid, name);
   $('modState').textContent = on ? banText(b) : '';
   $('modUnban').hidden = !on;
   $('modBan').hidden = on && b.until === null;
@@ -78,6 +98,7 @@ function menuFor(d, m) {
     if (active(bans.get(m.uid))) item('Unban', () => unban(m.uid));
     else item('Ban', () => restrict(m.uid, m.name, null));
     item('Timeout…', () => moderate(m.uid, m.name));
+    item('See Email', () => seeEmail(m.uid, m.name));
   }
   menu.append(dots, items);
   menu.ontoggle = () => { if (menu.open) items.scrollIntoView({ block: 'nearest' }); };
@@ -86,6 +107,12 @@ function menuFor(d, m) {
 function row(d) {
   const m = d.data({ serverTimestamps: 'estimate' });
   const r = el('div', ''), when = m.time.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  if (m.join) {
+    r.className = 'join';
+    r.append(`→ ${m.name} logged in `, el('small', when));
+    if (isAdmin()) r.append(menuFor(d, m));
+    return r;
+  }
   const header = el('div', '');
   header.className = 'message-header';
   header.append(avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), el('strong', m.name));
@@ -96,16 +123,19 @@ function row(d) {
   if (m.img?.startsWith('data:image/jpeg;base64,')) {
     const img = el('img', '');
     img.src = m.img;
-    img.onload = () => $('log').scrollTop = $('log').scrollHeight;
+    img.onload = () => { if (stick) $('log').scrollTop = $('log').scrollHeight; };
     r.append(img);
   }
+  r.append(heartButton(d, m));
   return r;
 }
 function render() {
+  const top = $('log').scrollTop;
   const open = $('log').querySelector('.menu[open]')?.dataset.id;
   $('log').replaceChildren(...msgs.map(row));
   // keep the menu open when the list is redrawn
   $('log').querySelector(`.menu[data-id="${open}"]`)?.setAttribute('open', '');
+  $('log').scrollTop = stick ? $('log').scrollHeight : top;
 }
 function member(uid, name, photo, note) {
   const n = el('div', ''), label = el('span', note ? `${name} (${note})` : name);
@@ -122,8 +152,16 @@ function member(uid, name, photo, note) {
 }
 function renderPeople() {
   const restricted = [...bans].filter(([, b]) => active(b));
-  const online = people.filter(u => Date.now() - u.seen.toMillis() < 150000 && !active(bans.get(u.uid)));
-  $('people').replaceChildren(el('p', 'Online'), ...online.map(u => member(u.uid, u.name, u.photoURL)));
+  const listed = people.filter(u => !active(bans.get(u.uid))).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const isOnline = u => Date.now() - u.seen.toMillis() < 150000;
+  const rowFor = u => member(u.uid, u.name, u.photoURL);
+  $('people').replaceChildren(el('p', 'Online'), ...listed.filter(isOnline).map(rowFor));
+  const offline = listed.filter(u => !isOnline(u));
+  if (offline.length) $('people').append(el('p', 'Offline'), ...offline.map(u => {
+    const n = rowFor(u);
+    n.classList.add('off');
+    return n;
+  }));
   if (restricted.length) $('people').append(el('p', 'Banned / timed out'),
     ...restricted.map(([uid, b]) => member(uid, b.name, people.find(u => u.uid === uid)?.photoURL, banText(b))));
 }
@@ -142,7 +180,14 @@ async function cleanup() {
 
 // clicking anywhere else closes the menu
 addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
-$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $('err').textContent = e.message);
+$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(({ user }) => addDoc(messages, {
+  uid: user.uid,
+  name: user.displayName,
+  text: '',
+  join: true,
+  time: serverTimestamp()
+}).catch(console.error), e => $('err').textContent = e.message); // banned or muted users are not announced
+$('help').onclick = () => alert(HELP);
 $('logout').onclick = () => signOut(auth);
 $('modClose').onclick = () => $('mod').close();
 onAuthStateChanged(auth, user => {
@@ -151,7 +196,7 @@ onAuthStateChanged(auth, user => {
   $('app').hidden = !user;
   stop.forEach(f => f()); stop = [];
   timers.forEach(clearInterval); timers = [];
-  myBan = null; bans = new Map(); people = []; msgs = [];
+  myBan = null; bans = new Map(); people = []; msgs = []; stick = true; lastId = null;
   $('mod').close();
   $('log').replaceChildren();
   $('people').replaceChildren();
@@ -168,13 +213,17 @@ onAuthStateChanged(auth, user => {
   const listen = () => {
     offMessages?.();
     offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - WEEK)), orderBy('time'), limitToLast(100)), snap => {
+      const log = $('log'), last = snap.docs.at(-1);
+      stick = !msgs.length || log.scrollHeight - log.scrollTop - log.clientHeight < 80 ||
+        (last?.id !== lastId && last?.data().uid === me.uid);
+      lastId = last?.id;
       msgs = snap.docs;
       render();
-      $('log').scrollTop = $('log').scrollHeight;
     }, denied);
   };
   const connect = () => {
     listen(); ping(); tidy();
+    setDoc(doc(db, 'emails', user.uid), { email: user.email }).catch(console.error);
     offUsers = onSnapshot(collection(db, 'users'), s => {
       people = s.docs.map(d => ({ uid: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
       renderPeople();
