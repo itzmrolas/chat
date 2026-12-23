@@ -11,7 +11,7 @@ const badWord = text => /nigger|nigga/i.test(text); // keep in step with clean()
 const messages = collection(db, 'channels', 'general', 'messages');
 const DAY = 24 * 60 * 60 * 1000, MONTH = 30 * DAY, YEAR = 365 * DAY;
 const EMOJIS = '😀 😂 🤣 😊 😍 😘 😎 🤔 😴 😭 😡 🥳 😅 🙃 😉 😇 🤯 😱 🤡 💀 👍 👎 👏 🙏 💪 👀 🔥 ✨ 🎉 ❤️ 💔 💯 ✅ ❌ 🎮 🍕'.split(' ');
-let settings = {}, custom = new Map(), rate, sent = [], pausedUntil = 0, queue = Promise.resolve();
+let recent = [], pinned = [], settings = {}, custom = new Map(), rate, sent = [], pausedUntil = 0, queue = Promise.resolve();
 let me, stop = [], timers = [];
 let myBan, bans = new Map(), people = [], msgs = [];
 let stick = true, lastId; // stick: keep the chat scrolled to the newest message
@@ -37,12 +37,38 @@ async function seeEmail(uid, name) {
     alert(s.exists() ? `${name}: ${s.data().email}` : `No email saved for ${name} yet. It is saved the next time they open the chat.`);
   } catch (e) { fail(e); }
 }
+function toggleHeart(d, m) {
+  if (active(myBan)) return alert(banText(myBan));
+  const mine = (m.hearts || []).includes(me.uid);
+  updateDoc(d.ref, { hearts: mine ? arrayRemove(me.uid) : arrayUnion(me.uid) }).catch(fail);
+}
+function editMessage(d, m) {
+  const text = prompt('Edit message', m.text)?.trim();
+  if (text && !blocked(text)) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
+}
+function openContext(e, d, m) {
+  if (String(getSelection())) return; // keep the browser menu for copying selected text
+  e.preventDefault();
+  const box = $('context'), own = m.uid === me.uid;
+  const item = (label, run) => el('button', label, () => { box.hidden = true; run(); });
+  const items = [item((m.hearts || []).includes(me.uid) ? 'Remove heart' : 'Heart message', () => toggleHeart(d, m))];
+  if ((own || isAdmin()) && m.text) items.push(item('Edit message', () => editMessage(d, m)));
+  if (isAdmin()) {
+    items.push(item(m.pinned ? 'Unpin message' : 'Pin message', () => updateDoc(d.ref, { pinned: !m.pinned }).catch(fail)));
+    if (!own) items.push(
+      active(bans.get(m.uid)) ? item('Unban user', () => unban(m.uid)) : item('Ban user', () => restrict(m.uid, m.name, null)),
+      item('Timeout user…', () => moderate(m.uid, m.name)),
+      item("See user's email", () => seeEmail(m.uid, m.name)));
+  }
+  box.replaceChildren(...items);
+  box.hidden = false;
+  // stay inside the window
+  box.style.left = Math.max(8, Math.min(e.clientX, innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(e.clientY, innerHeight - box.offsetHeight - 8)) + 'px';
+}
 function heartButton(d, m) {
   const hearts = m.hearts || [], mine = hearts.includes(me.uid);
-  const b = el('button', (mine ? '♥' : '♡') + (hearts.length ? ' ' + hearts.length : ''), () => {
-    if (active(myBan)) return alert(banText(myBan));
-    updateDoc(d.ref, { hearts: mine ? arrayRemove(me.uid) : arrayUnion(me.uid) }).catch(fail);
-  });
+  const b = el('button', (mine ? '♥' : '♡') + (hearts.length ? ' ' + hearts.length : ''), () => toggleHeart(d, m));
   b.className = 'heart' + (hearts.length ? ' has' : '') + (mine ? ' mine' : '');
   b.title = mine ? 'Remove heart' : 'Heart';
   b.setAttribute('aria-pressed', mine);
@@ -94,10 +120,7 @@ function menuFor(d, m) {
   menu.dataset.id = d.id;
   dots.title = 'Message options';
   const item = (label, run) => items.append(el('button', label, () => { menu.open = false; run(); }));
-  if (m.uid === me.uid && m.text) item('Edit', () => {
-    const text = prompt('Edit message', m.text)?.trim();
-    if (text && !blocked(text)) updateDoc(d.ref, { text: text.slice(0, 1000), edited: true }).catch(fail);
-  });
+  if (m.uid === me.uid && m.text) item('Edit', () => editMessage(d, m));
   item('Delete', () => deleteDoc(d.ref).catch(fail));
   if (isAdmin() && m.uid !== me.uid) {
     if (active(bans.get(m.uid))) item('Unban', () => unban(m.uid));
@@ -118,11 +141,12 @@ function row(d) {
     if (isAdmin()) r.append(menuFor(d, m));
     return r;
   }
+  r.oncontextmenu = e => openContext(e, d, m);
   const header = el('div', '');
   header.className = 'message-header';
   header.append(avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), el('strong', m.name));
   if (m.uid === me.uid || isAdmin()) header.append(menuFor(d, m));
-  header.append(el('small', when + (m.edited ? ' (edited)' : '')));
+  header.append(el('small', when + (m.edited ? ' (edited)' : '') + (m.pinned ? ' 📌 pinned' : '')));
   r.append(header);
   if (m.text) r.append(...withEmojis(m.text));
   if (m.img?.startsWith('data:image/jpeg;base64,')) {
@@ -319,7 +343,7 @@ async function exportChat() {
 }
 async function cleanup() {
   const old = await getDocs(query(messages, where('time', '<', new Date(Date.now() - MONTH - 60000)), limit(200)));
-  await Promise.all(old.docs.map(d => deleteDoc(d.ref)));
+  await Promise.all(old.docs.filter(d => !d.data().pinned).map(d => deleteDoc(d.ref)));
   const gone = await getDocs(query(collection(db, 'users'), where('seen', '<', new Date(Date.now() - YEAR - 60000)), limit(100)));
   for (const u of gone.docs) {
     const b = writeBatch(db);
@@ -355,6 +379,9 @@ $('setImages').onclick = () => toggle('noImages');
 $('export').onclick = exportChat;
 $('emojiAdd').onclick = addEmoji;
 $('breakLogout').onclick = () => signOut(auth);
+addEventListener('click', e => { if (!$('context').contains(e.target)) $('context').hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('context').hidden = true; });
+addEventListener('resize', () => $('context').hidden = true);
 $('help').onclick = () => alert(HELP);
 $('logout').onclick = () => signOut(auth);
 $('modClose').onclick = () => $('mod').close();
@@ -364,6 +391,8 @@ onAuthStateChanged(auth, user => {
   $('app').hidden = true; // shown once the settings are loaded
   $('break').hidden = $('picker').hidden = true;
   $('config').close();
+  $('context').hidden = true;
+  recent = []; pinned = [];
   settings = {}; custom = new Map(); rate = null; sent = []; pausedUntil = 0;
   stop.forEach(f => f()); stop = [];
   timers.forEach(clearInterval); timers = [];
@@ -390,8 +419,15 @@ onAuthStateChanged(auth, user => {
   const tidy = () => cleanup().catch(console.error);
   // permission-denied here means we were just banned, which the ban listener handles
   const denied = e => { if (e.code !== 'permission-denied') fail(e); };
-  let offMessages, offUsers;
-  const disconnect = () => { offMessages?.(); offUsers?.(); offMessages = offUsers = null; };
+  let offMessages, offUsers, offPinned;
+  const disconnect = () => { offMessages?.(); offUsers?.(); offPinned?.(); offMessages = offUsers = offPinned = null; };
+  // pinned messages stay visible even when they are older than a month
+  const merge = () => {
+    const all = new Map([...pinned, ...recent].map(d => [d.id, d]));
+    const time = d => d.data({ serverTimestamps: 'estimate' }).time.toMillis();
+    msgs = [...all.values()].sort((a, b) => time(a) - time(b));
+    render();
+  };
   const listen = () => {
     offMessages?.();
     offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - MONTH)), orderBy('time'), limitToLast(100)), snap => {
@@ -399,12 +435,13 @@ onAuthStateChanged(auth, user => {
       stick = !msgs.length || log.scrollHeight - log.scrollTop - log.clientHeight < 80 ||
         (last?.id !== lastId && last?.data().uid === me.uid);
       lastId = last?.id;
-      msgs = snap.docs;
-      render();
+      recent = snap.docs;
+      merge();
     }, denied);
   };
   const connect = () => {
     listen(); ping(); tidy();
+    offPinned = onSnapshot(query(messages, where('pinned', '==', true)), s => { pinned = s.docs; merge(); }, denied);
     setDoc(doc(db, 'emails', user.uid), { email: user.email }).catch(console.error);
     offUsers = onSnapshot(collection(db, 'users'), s => {
       people = s.docs.map(d => ({ uid: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
@@ -416,7 +453,8 @@ onAuthStateChanged(auth, user => {
     $('send').hidden = isBanned();
     if (isBanned()) {
       disconnect();
-      msgs = [];
+      msgs = []; recent = []; pinned = [];
+      $('context').hidden = true;
       $('log').replaceChildren(el('div', 'You are banned from this chat.'));
       $('people').replaceChildren();
     } else if (!offMessages) connect();
