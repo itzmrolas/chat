@@ -26,6 +26,53 @@ service cloud.firestore {
         (get(banPath()).data.until == null || get(banPath()).data.until > request.time);
     }
 
+    function flag(name) {
+      return exists(/databases/$(database)/documents/settings/app) &&
+        get(/databases/$(database)/documents/settings/app).data.get(name, false) == true;
+    }
+
+    function mine(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // one counter write per message, max 20 per 10 s, nothing during a 60 s pause
+    function withinLimit(id) {
+      let rate = getAfter(/databases/$(database)/documents/rate/$(request.auth.uid)).data;
+      return rate.msg == id &&
+        rate.get('pausedAt', timestamp.value(0)) < request.time - duration.value(60, 's');
+    }
+
+    match /settings/app {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    match /emojis/{name} {
+      allow read: if request.auth != null && !banned();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin() && name.matches('[a-z0-9_]{2,32}') &&
+        request.resource.data.keys().hasOnly(['data']) &&
+        request.resource.data.data.matches('data:image/png;base64,.*') &&
+        request.resource.data.data.size() <= 50000;
+    }
+
+    match /rate/{uid} {
+      allow read: if mine(uid);
+      allow create: if mine(uid) &&
+        request.resource.data.keys().hasOnly(['msg', 'start', 'count']) &&
+        request.resource.data.start == request.time &&
+        request.resource.data.count == 1;
+      allow update: if mine(uid) &&
+        ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pausedAt']) &&
+            request.resource.data.pausedAt == request.time) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['msg', 'start', 'count']) &&
+            ((request.resource.data.count == 1 && request.resource.data.start == request.time &&
+                resource.data.start < request.time - duration.value(10, 's')) ||
+              (request.resource.data.start == resource.data.start &&
+                request.resource.data.count == resource.data.count + 1 &&
+                request.resource.data.count <= 20))));
+    }
+
     match /bans/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow write: if isAdmin();
@@ -36,13 +83,18 @@ service cloud.firestore {
       allow write: if request.auth != null && request.auth.uid == uid &&
         request.resource.data.keys().hasOnly(['email']) &&
         request.resource.data.email == request.auth.token.email;
+      // removed together with a profile that was inactive for a year
+      allow delete: if request.auth != null && !banned() &&
+        get(/databases/$(database)/documents/users/$(uid)).data.seen < request.time - duration.value(365, 'd');
     }
 
     match /users/{uid} {
       allow read: if request.auth != null && !banned();
-      allow write: if request.auth != null && !banned() &&
+      allow create, update: if request.auth != null && !banned() &&
         request.auth.uid == uid &&
         request.resource.data.seen == request.time;
+      allow delete: if request.auth != null && !banned() &&
+        resource.data.seen < request.time - duration.value(365, 'd');
     }
 
     match /channels/general/messages/{id} {
@@ -58,9 +110,15 @@ service cloud.firestore {
           request.resource.data.get('join', false) == true ||
           request.resource.data.get('img', '').matches('data:image/jpeg;base64,.*')) &&
         request.resource.data.get('img', '').size() <= 700000 &&
-        clean(request.resource.data.text);
+        clean(request.resource.data.text) &&
+        (request.resource.data.get('join', false) != true ||
+          (request.resource.data.text == '' && !('img' in request.resource.data))) &&
+        (isAdmin() || (withinLimit(id) && !flag('break') &&
+          (request.resource.data.get('join', false) == true || !flag('noMessages')) &&
+          (!('img' in request.resource.data) || !flag('noImages'))));
 
       allow update: if request.auth != null && !muted() &&
+        (isAdmin() || (!flag('break') && !flag('noMessages'))) &&
         resource.data.uid == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited']) &&
         request.resource.data.text is string &&
@@ -70,6 +128,7 @@ service cloud.firestore {
 
       // hearts: you can only add or remove your own
       allow update: if request.auth != null && !muted() &&
+        (isAdmin() || !flag('break')) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts']) &&
         request.resource.data.hearts is list &&
         request.resource.data.hearts.size() == request.resource.data.hearts.toSet().size() &&
@@ -79,7 +138,7 @@ service cloud.firestore {
       allow delete: if request.auth != null && !banned() &&
         (resource.data.uid == request.auth.uid ||
          isAdmin() ||
-         resource.data.time < request.time - duration.value(7, 'd'));
+         resource.data.time < request.time - duration.value(30, 'd'));
     }
   }
 }
