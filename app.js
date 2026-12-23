@@ -62,9 +62,26 @@ function openContext(e, d, m) {
   }
   box.replaceChildren(...items);
   box.hidden = false;
-  // stay inside the window
-  box.style.left = Math.max(8, Math.min(e.clientX, innerWidth - box.offsetWidth - 8)) + 'px';
-  box.style.top = Math.max(8, Math.min(e.clientY, innerHeight - box.offsetHeight - 8)) + 'px';
+  place(box, e);
+}
+// next to the pointer (or the element, when opened with the keyboard), inside the window
+function place(box, e) {
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = e.clientX || r.left, y = e.clientY || r.bottom;
+  box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px';
+}
+function showProfile(e, uid, name, photo) {
+  const box = $('profile'), u = people.find(p => p.uid === uid);
+  const online = !!u && !active(bans.get(uid)) && Date.now() - u.seen.toMillis() < 150000;
+  const banner = el('div', ''), pic = el('div', ''), status = el('p', online ? 'Online' : 'Offline');
+  banner.className = 'banner';
+  pic.className = 'pic' + (online ? ' online' : '');
+  pic.append(avatarFor(name, uid === me.uid ? myPhoto() : u?.photoURL || photo));
+  status.className = 'status';
+  box.replaceChildren(banner, pic, el('h2', name), status);
+  box.hidden = false;
+  place(box, e);
 }
 function heartButton(d, m) {
   const hearts = m.hearts || [], mine = hearts.includes(me.uid);
@@ -144,7 +161,11 @@ function row(d) {
   r.oncontextmenu = e => openContext(e, d, m);
   const header = el('div', '');
   header.className = 'message-header';
-  header.append(avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), el('strong', m.name));
+  const face = avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), author = el('strong', m.name);
+  face.onclick = author.onclick = e => showProfile(e, m.uid, m.name, m.photoURL);
+  face.classList.add('clickable');
+  author.className = 'clickable';
+  header.append(face, author);
   if (m.uid === me.uid || isAdmin()) header.append(menuFor(d, m));
   header.append(el('small', when + (m.edited ? ' (edited)' : '') + (m.pinned ? ' 📌 pinned' : '')));
   r.append(header);
@@ -171,12 +192,15 @@ function member(uid, name, photo, note) {
   n.className = 'member';
   n.title = note || name;
   n.append(avatarFor(name, photo), label);
-  if (isAdmin() && uid !== me.uid) {
-    n.classList.add('clickable');
-    n.tabIndex = 0;
-    n.onclick = () => moderate(uid, name);
-    n.onkeydown = e => { if (e.key === 'Enter') n.click(); };
-  }
+  n.classList.add('clickable');
+  n.tabIndex = 0;
+  n.onclick = e => showProfile(e, uid, name, photo);
+  n.onkeydown = e => { if (e.key === 'Enter') n.click(); };
+  if (isAdmin() && uid !== me.uid) n.oncontextmenu = e => {
+    e.preventDefault();
+    $('profile').hidden = true;
+    moderate(uid, name);
+  };
   return n;
 }
 function renderPeople() {
@@ -353,8 +377,6 @@ async function cleanup() {
   }
 }
 
-// clicking anywhere else closes the menu
-addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
 $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(({ user }) => write(user.uid, user.email === ADMIN, {
   uid: user.uid,
   name: user.displayName,
@@ -370,7 +392,6 @@ $('pickCustom').onclick = () => { pressed('pickCustom'); showGrid([...custom.key
   b.append(emojiImg(name));
   return b;
 })); };
-addEventListener('click', e => { if (!$('picker').contains(e.target) && !$('plus').contains(e.target)) $('picker').hidden = true; });
 $('settings').onclick = () => { $('config').showModal(); showStats(); };
 $('setClose').onclick = () => $('config').close();
 $('setBreak').onclick = () => toggle('break');
@@ -379,9 +400,19 @@ $('setImages').onclick = () => toggle('noImages');
 $('export').onclick = exportChat;
 $('emojiAdd').onclick = addEmoji;
 $('breakLogout').onclick = () => signOut(auth);
-addEventListener('click', e => { if (!$('context').contains(e.target)) $('context').hidden = true; });
-addEventListener('keydown', e => { if (e.key === 'Escape') $('context').hidden = true; });
-addEventListener('resize', () => $('context').hidden = true);
+// pressing anywhere outside a menu closes it, with either mouse button
+addEventListener('pointerdown', e => {
+  for (const id of ['context', 'profile']) if (!$(id).contains(e.target)) $(id).hidden = true;
+  if (!$('picker').contains(e.target) && !$('plus').contains(e.target)) $('picker').hidden = true;
+  document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
+});
+// pop-up windows close when the dark area around them is clicked
+for (const d of document.querySelectorAll('dialog')) d.onclick = e => {
+  const r = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+};
+addEventListener('keydown', e => { if (e.key === 'Escape') $('context').hidden = $('profile').hidden = $('picker').hidden = true; });
+addEventListener('resize', () => $('context').hidden = $('profile').hidden = true);
 $('help').onclick = () => alert(HELP);
 $('logout').onclick = () => signOut(auth);
 $('modClose').onclick = () => $('mod').close();
@@ -391,7 +422,7 @@ onAuthStateChanged(auth, user => {
   $('app').hidden = true; // shown once the settings are loaded
   $('break').hidden = $('picker').hidden = true;
   $('config').close();
-  $('context').hidden = true;
+  $('context').hidden = $('profile').hidden = true;
   recent = []; pinned = [];
   settings = {}; custom = new Map(); rate = null; sent = []; pausedUntil = 0;
   stop.forEach(f => f()); stop = [];
@@ -454,7 +485,7 @@ onAuthStateChanged(auth, user => {
     if (isBanned()) {
       disconnect();
       msgs = []; recent = []; pinned = [];
-      $('context').hidden = true;
+      $('context').hidden = $('profile').hidden = true;
       $('log').replaceChildren(el('div', 'You are banned from this chat.'));
       $('people').replaceChildren();
     } else if (!offMessages) connect();
