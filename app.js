@@ -247,6 +247,7 @@ function showGrid(buttons) {
   if (!buttons.length) $('grid').textContent = 'No custom emojis yet';
   $('grid').hidden = false;
 }
+const pressed = id => ['pickEmoji', 'pickCustom'].forEach(b => $(b).setAttribute('aria-pressed', b === id));
 function renderEmojis() {
   $('emojiList').replaceChildren(...[...custom.keys()].map(name => {
     const row = el('div', '');
@@ -337,14 +338,14 @@ $('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(
   join: true,
   time: serverTimestamp()
 }).catch(console.error), e => $('err').textContent = e.message); // banned or muted users are not announced
-$('plus').onclick = () => { $('picker').hidden = !$('picker').hidden; $('grid').hidden = true; };
+$('plus').onclick = () => { $('picker').hidden = !$('picker').hidden; $('grid').hidden = true; pressed(); };
 $('pickImage').onclick = () => { $('picker').hidden = true; $('file').click(); };
-$('pickEmoji').onclick = () => showGrid(EMOJIS.map(e => el('button', e, () => insert(e))));
-$('pickCustom').onclick = () => showGrid([...custom.keys()].map(name => {
+$('pickEmoji').onclick = () => { pressed('pickEmoji'); showGrid(EMOJIS.map(e => el('button', e, () => insert(e)))); };
+$('pickCustom').onclick = () => { pressed('pickCustom'); showGrid([...custom.keys()].map(name => {
   const b = el('button', '', () => insert(`:${name}:`));
   b.append(emojiImg(name));
   return b;
-}));
+})); };
 addEventListener('click', e => { if (!$('picker').contains(e.target) && !$('plus').contains(e.target)) $('picker').hidden = true; });
 $('settings').onclick = () => { $('config').showModal(); showStats(); };
 $('setClose').onclick = () => $('config').close();
