@@ -96,6 +96,9 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
 #grid{display:flex;flex-wrap:wrap;align-content:flex-start;max-height:184px;overflow:auto;margin-top:6px;padding-top:6px;border-top:1px solid var(--field);color:var(--muted);font-size:13px}
 #send #grid button{width:12.5%;height:36px;display:grid;place-items:center;padding:0;border-radius:8px;background:none;font-size:20px}
 #send #grid button:hover{background:var(--field)}
+#context{position:fixed;z-index:10;min-width:180px;padding:6px;background:var(--rail);border:1px solid var(--field);border-radius:12px;box-shadow:0 12px 32px #000a}
+#context button{display:block;width:100%;text-align:left;background:none;padding:7px 12px}
+#context button:hover{background:var(--accent)}
 </style>
 <div id="auth"><div class="card">
   <h1>Welcome to itzmrolas chat</h1>
@@ -123,6 +126,7 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
   <div id="stats"></div>
   <div class="row"><button id="setClose">Close</button></div>
 </dialog>
+<div id="context" hidden></div>
 <dialog id="mod">
   <h2 id="modName"></h2><p id="modState"></p>
   <div class="row"><input id="modTime" type="number" min="1" value="10" aria-label="Timeout length"><select id="modUnit" aria-label="Time unit"><option value="60000">minutes</option><option value="3600000">hours</option><option value="86400000">days</option></select><button id="modMute">Timeout</button></div>
