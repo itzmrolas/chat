@@ -126,6 +126,14 @@ service cloud.firestore {
         request.resource.data.text.size() <= 1000 &&
         clean(request.resource.data.text);
 
+      // the admin can pin any message and edit its text
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'pinned']) &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() <= 1000 &&
+        clean(request.resource.data.text) &&
+        request.resource.data.get('pinned', false) is bool;
+
       // hearts: you can only add or remove your own
       allow update: if request.auth != null && !muted() &&
         (isAdmin() || !flag('break')) &&
@@ -138,7 +146,8 @@ service cloud.firestore {
       allow delete: if request.auth != null && !banned() &&
         (resource.data.uid == request.auth.uid ||
          isAdmin() ||
-         resource.data.time < request.time - duration.value(30, 'd'));
+         (resource.data.get('pinned', false) != true &&
+           resource.data.time < request.time - duration.value(30, 'd')));
     }
   }
 }
