@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDoc, arrayUnion, arrayRemove, onSnapshot, query, orderBy, limitToLast, where, getDocs, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
+import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDoc, arrayUnion, arrayRemove, onSnapshot, query, orderBy, limitToLast, where, getDocs, limit, serverTimestamp, writeBatch, increment } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
 
 const ADMIN = 'aleksanderswigost@gmail.com';
 
@@ -9,7 +9,9 @@ const $ = id => document.getElementById(id);
 const fail = e => alert(e.code === 'permission-denied' ? 'Not allowed: the Firebase rules may be out of date' : e.message);
 const badWord = text => /nigger|nigga/i.test(text); // keep in step with clean() in firestore.rules
 const messages = collection(db, 'channels', 'general', 'messages');
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000, MONTH = 30 * DAY, YEAR = 365 * DAY;
+const EMOJIS = '😀 😂 🤣 😊 😍 😘 😎 🤔 😴 😭 😡 🥳 😅 🙃 😉 😇 🤯 😱 🤡 💀 👍 👎 👏 🙏 💪 👀 🔥 ✨ 🎉 ❤️ 💔 💯 ✅ ❌ 🎮 🍕'.split(' ');
+let settings = {}, custom = new Map(), rate, sent = [], pausedUntil = 0, queue = Promise.resolve();
 let me, stop = [], timers = [];
 let myBan, bans = new Map(), people = [], msgs = [];
 let stick = true, lastId; // stick: keep the chat scrolled to the newest message
@@ -19,8 +21,11 @@ const active = b => !!b && (b.until === null || b.until.toMillis() > Date.now())
 const banText = b => b.until === null ? 'Banned' : 'Timed out until ' + b.until.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 const restrict = (uid, name, until) => setDoc(doc(db, 'bans', uid), { name, until }).catch(fail);
 const unban = uid => deleteDoc(doc(db, 'bans', uid)).catch(fail);
-const blocked = text => {
+const blocked = (text, img) => {
   if (active(myBan)) alert(banText(myBan));
+  else if (!isAdmin() && settings.break) alert('Technical break');
+  else if (!isAdmin() && settings.noMessages) alert('Messages are paused');
+  else if (!isAdmin() && img && settings.noImages) alert('Sending images is paused');
   else if (badWord(text)) alert('BANNED WORD');
   else return false;
   return true;
@@ -119,7 +124,7 @@ function row(d) {
   if (m.uid === me.uid || isAdmin()) header.append(menuFor(d, m));
   header.append(el('small', when + (m.edited ? ' (edited)' : '')));
   r.append(header);
-  if (m.text) r.append(m.text);
+  if (m.text) r.append(...withEmojis(m.text));
   if (m.img?.startsWith('data:image/jpeg;base64,')) {
     const img = el('img', '');
     img.src = m.img;
@@ -165,35 +170,200 @@ function renderPeople() {
   if (restricted.length) $('people').append(el('p', 'Banned / timed out'),
     ...restricted.map(([uid, b]) => member(uid, b.name, people.find(u => u.uid === uid)?.photoURL, banText(b))));
 }
-const post = extra => !blocked(extra.text || '') && addDoc(messages, {
-  uid: me.uid,
-  name: me.displayName,
-  photoURL: myPhoto(),
-  text: '',
-  time: serverTimestamp(),
-  ...extra
-}).catch(fail);
+const emojiImg = name => {
+  const img = el('img', '');
+  img.className = 'emoji';
+  img.src = custom.get(name);
+  img.alt = img.title = `:${name}:`;
+  return img;
+};
+// odd parts of the split are the names between colons
+const withEmojis = text => text.split(/:([a-z0-9_]{2,32}):/).map((part, i) =>
+  i % 2 ? (custom.has(part) ? emojiImg(part) : `:${part}:`) : part);
+
+// every non-admin message is saved together with a counter that the rules check (max 20 per 10 s)
+async function write(uid, admin, data) {
+  const ref = doc(messages);
+  if (admin) return setDoc(ref, data);
+  const go = reset => {
+    const b = writeBatch(db);
+    b.set(ref, data);
+    b.set(doc(db, 'rate', uid), { msg: ref.id, count: reset ? 1 : increment(1), ...(reset && { start: serverTimestamp() }) }, { merge: true });
+    return b.commit();
+  };
+  const reset = !rate?.start || Date.now() - rate.start.toMillis() > 10500;
+  // if this PC's clock is off, the other kind of write is the right one
+  try { await go(reset); } catch (e) {
+    if (e.code !== 'permission-denied') throw e;
+    await go(!reset);
+  }
+}
+function spamming() {
+  if (isAdmin()) return false;
+  const now = Date.now();
+  sent = sent.filter(t => now - t < 10000);
+  if (now >= pausedUntil && sent.length >= 20) {
+    pausedUntil = now + 60000;
+    sent = [];
+    setDoc(doc(db, 'rate', me.uid), { pausedAt: serverTimestamp() }, { merge: true }).catch(console.error);
+  }
+  if (now < pausedUntil) {
+    alert(`Slow down! You can send again in ${Math.ceil((pausedUntil - now) / 1000)} s`);
+    return true;
+  }
+  sent.push(now);
+  return false;
+}
+function post(extra) {
+  if (blocked(extra.text || '', extra.img) || spamming()) return false;
+  const uid = me.uid, admin = isAdmin();
+  const data = { uid, name: me.displayName, photoURL: myPhoto(), text: '', time: serverTimestamp(), ...extra };
+  queue = queue.then(() => write(uid, admin, data)).catch(fail);
+  return true;
+}
+
+function applySettings() {
+  const admin = isAdmin(), onBreak = !admin && !!settings.break;
+  $('app').hidden = onBreak;
+  $('break').hidden = !onBreak;
+  const paused = !admin && !!settings.noMessages;
+  $('text').disabled = $('plus').disabled = paused;
+  $('text').placeholder = paused ? 'Messages are paused' : 'Send a message';
+  $('pickImage').disabled = !admin && !!settings.noImages;
+  if (paused) $('picker').hidden = true;
+  $('setBreak').textContent = settings.break ? 'Stop technical break' : 'Start technical break';
+  $('setMessages').textContent = settings.noMessages ? 'Unpause messages' : 'Pause messages';
+  $('setImages').textContent = settings.noImages ? 'Unpause images' : 'Pause images';
+}
+const toggle = key => setDoc(doc(db, 'settings', 'app'), { [key]: !settings[key] }, { merge: true }).catch(fail);
+function insert(s) {
+  const t = $('text');
+  if (t.value.length + s.length <= 1000) t.setRangeText(s, t.selectionStart, t.selectionEnd, 'end');
+  $('picker').hidden = true;
+  t.focus();
+}
+function showGrid(buttons) {
+  $('grid').replaceChildren(...buttons);
+  if (!buttons.length) $('grid').textContent = 'No custom emojis yet';
+  $('grid').hidden = false;
+}
+function renderEmojis() {
+  $('emojiList').replaceChildren(...[...custom.keys()].map(name => {
+    const row = el('div', '');
+    row.append(emojiImg(name), `:${name}:`, el('button', 'Remove', () => deleteDoc(doc(db, 'emojis', name)).catch(fail)));
+    return row;
+  }));
+}
+async function addEmoji() {
+  const name = $('emojiName').value.trim().toLowerCase(), file = $('emojiFile').files[0];
+  if (!/^[a-z0-9_]{2,32}$/.test(name) || !file) return alert('Pick a picture and a name (2-32 letters, numbers or _)');
+  try {
+    const pic = await createImageBitmap(file), scale = 64 / Math.max(pic.width, pic.height);
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const w = pic.width * scale, h = pic.height * scale;
+    c.getContext('2d').drawImage(pic, (64 - w) / 2, (64 - h) / 2, w, h);
+    await setDoc(doc(db, 'emojis', name), { data: c.toDataURL('image/png') });
+    $('emojiName').value = $('emojiFile').value = '';
+  } catch (e) { fail(e); }
+}
+
+const bytes = d => new Blob([d.id, JSON.stringify(d.data())]).size + 32;
+const size = n => n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+async function showStats() {
+  $('stats').textContent = 'Loading…';
+  try {
+    const [all, users, ...rest] = await Promise.all(
+      [messages, ...['users', 'emails', 'emojis', 'bans'].map(n => collection(db, n))].map(c => getDocs(c)));
+    const used = [all, users, ...rest].flatMap(s => s.docs).reduce((sum, d) => sum + bytes(d), 0);
+    const chat = all.docs.map(d => d.data({ serverTimestamps: 'estimate' })).filter(m => !m.join);
+    const since = ms => chat.filter(m => m.time.toMillis() >= ms).length;
+    $('stats').replaceChildren(...[
+      `Database storage (estimate): ${size(used)} / 1024 MB`,
+      `Registered users: ${users.size}`,
+      `Total messages: ${chat.length}`,
+      `Total images: ${chat.filter(m => m.img).length}`,
+      `Sent today: ${since(new Date().setHours(0, 0, 0, 0))}`,
+      `Sent this week: ${since(Date.now() - 7 * DAY)}`,
+      `Sent this month: ${since(Date.now() - MONTH)}`
+    ].map(line => el('p', line)));
+  } catch (e) { $('stats').textContent = e.message; }
+}
+async function exportChat() {
+  try {
+    const all = await getDocs(query(messages, orderBy('time')));
+    const page = document.implementation.createHTMLDocument('itzmrolas chat export');
+    const charset = page.createElement('meta');
+    charset.setAttribute('charset', 'utf-8');
+    page.head.prepend(charset);
+    for (const d of all.docs) {
+      const m = d.data({ serverTimestamps: 'estimate' });
+      const p = page.createElement('p');
+      p.style.whiteSpace = 'pre-wrap';
+      p.append(`[${m.time.toDate().toLocaleString()}] ${m.name}: ${m.join ? 'logged in' : m.text}`);
+      if (m.img?.startsWith('data:image/jpeg;base64,')) {
+        const img = page.createElement('img');
+        img.setAttribute('src', m.img);
+        img.style.cssText = 'display:block;max-width:100%';
+        p.append(img);
+      }
+      page.body.append(p);
+    }
+    const a = el('a', '');
+    a.href = URL.createObjectURL(new Blob(['<!doctype html>' + page.documentElement.outerHTML], { type: 'text/html' }));
+    a.download = `chat-export-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { fail(e); }
+}
 async function cleanup() {
-  const old = await getDocs(query(messages, where('time', '<', new Date(Date.now() - WEEK - 60000)), limit(200)));
+  const old = await getDocs(query(messages, where('time', '<', new Date(Date.now() - MONTH - 60000)), limit(200)));
   await Promise.all(old.docs.map(d => deleteDoc(d.ref)));
+  const gone = await getDocs(query(collection(db, 'users'), where('seen', '<', new Date(Date.now() - YEAR - 60000)), limit(100)));
+  for (const u of gone.docs) {
+    const b = writeBatch(db);
+    b.delete(u.ref);
+    b.delete(doc(db, 'emails', u.id));
+    await b.commit();
+  }
 }
 
 // clicking anywhere else closes the menu
 addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
-$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(({ user }) => addDoc(messages, {
+$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(({ user }) => write(user.uid, user.email === ADMIN, {
   uid: user.uid,
   name: user.displayName,
   text: '',
   join: true,
   time: serverTimestamp()
 }).catch(console.error), e => $('err').textContent = e.message); // banned or muted users are not announced
+$('plus').onclick = () => { $('picker').hidden = !$('picker').hidden; $('grid').hidden = true; };
+$('pickImage').onclick = () => { $('picker').hidden = true; $('file').click(); };
+$('pickEmoji').onclick = () => showGrid(EMOJIS.map(e => el('button', e, () => insert(e))));
+$('pickCustom').onclick = () => showGrid([...custom.keys()].map(name => {
+  const b = el('button', '', () => insert(`:${name}:`));
+  b.append(emojiImg(name));
+  return b;
+}));
+addEventListener('click', e => { if (!$('picker').contains(e.target) && !$('plus').contains(e.target)) $('picker').hidden = true; });
+$('settings').onclick = () => { $('config').showModal(); showStats(); };
+$('setClose').onclick = () => $('config').close();
+$('setBreak').onclick = () => toggle('break');
+$('setMessages').onclick = () => toggle('noMessages');
+$('setImages').onclick = () => toggle('noImages');
+$('export').onclick = exportChat;
+$('emojiAdd').onclick = addEmoji;
+$('breakLogout').onclick = () => signOut(auth);
 $('help').onclick = () => alert(HELP);
 $('logout').onclick = () => signOut(auth);
 $('modClose').onclick = () => $('mod').close();
 onAuthStateChanged(auth, user => {
   me = user;
   $('auth').hidden = !!user;
-  $('app').hidden = !user;
+  $('app').hidden = true; // shown once the settings are loaded
+  $('break').hidden = $('picker').hidden = true;
+  $('config').close();
+  settings = {}; custom = new Map(); rate = null; sent = []; pausedUntil = 0;
   stop.forEach(f => f()); stop = [];
   timers.forEach(clearInterval); timers = [];
   myBan = null; bans = new Map(); people = []; msgs = []; stick = true; lastId = null;
@@ -202,7 +372,18 @@ onAuthStateChanged(auth, user => {
   $('people').replaceChildren();
   if (!user) return;
   $('title').textContent = 'itzmrolas chat';
-  $('text').placeholder = 'Message';
+  $('settings').hidden = !isAdmin();
+  stop.push(
+    onSnapshot(doc(db, 'settings', 'app'), s => { settings = s.data() || {}; applySettings(); }, e => { applySettings(); fail(e); }),
+    onSnapshot(collection(db, 'emojis'), s => {
+      custom = new Map(s.docs.filter(d => d.data().data?.startsWith('data:image/png;base64,')).map(d => [d.id, d.data().data]));
+      renderEmojis();
+      if (msgs.length) render();
+    }, fail),
+    onSnapshot(doc(db, 'rate', user.uid), s => {
+      rate = s.data({ serverTimestamps: 'estimate' });
+      if (rate?.pausedAt) pausedUntil = Math.max(pausedUntil, Math.min(rate.pausedAt.toMillis(), Date.now()) + 60000);
+    }, fail));
   const isBanned = () => myBan?.until === null;
   const ping = () => { if (!isBanned()) setDoc(doc(db, 'users', user.uid), { name: user.displayName, photoURL: myPhoto(), seen: serverTimestamp() }).catch(() => {}); };
   const tidy = () => cleanup().catch(console.error);
@@ -212,7 +393,7 @@ onAuthStateChanged(auth, user => {
   const disconnect = () => { offMessages?.(); offUsers?.(); offMessages = offUsers = null; };
   const listen = () => {
     offMessages?.();
-    offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - WEEK)), orderBy('time'), limitToLast(100)), snap => {
+    offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - MONTH)), orderBy('time'), limitToLast(100)), snap => {
       const log = $('log'), last = snap.docs.at(-1);
       stick = !msgs.length || log.scrollHeight - log.scrollTop - log.clientHeight < 80 ||
         (last?.id !== lastId && last?.data().uid === me.uid);
@@ -252,8 +433,7 @@ $('send').onsubmit = e => {
   e.preventDefault();
   const text = $('text').value.trim();
   if (!text) return;
-  post({ text });
-  $('text').value = '';
+  if (post({ text })) $('text').value = '';
 };
 $('file').onchange = async () => {
   const file = $('file').files[0];
