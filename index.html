@@ -125,6 +125,12 @@ textarea{width:100%;font:inherit;color:var(--text);background:var(--field);borde
 label[for=editBanner]{align-self:center}
 .spinner{width:44px;height:44px;border:4px solid #fff3;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.legal{display:flex;justify-content:center;gap:16px;font-size:12px}
+.legal a{color:var(--muted);text-decoration:none}
+.legal a:hover{color:var(--text);text-decoration:underline}
+.card .legal{margin-top:20px}
+main>.legal{flex:none;padding:4px 0 8px}
+main>#send{bottom:36px}
 </style>
 <div id="loading" class="screen" role="status" aria-label="Loading"><div class="spinner"></div></div>
 <div id="auth" hidden><div class="card">
@@ -132,6 +138,7 @@ label[for=editBanner]{align-self:center}
   <p>Sign in to start chatting.</p>
   <button id="login">Sign in with Google</button>
   <p id="err" role="alert"></p>
+  <nav class="legal"><a href="https://chat.itzmrolas.eu/terms" target="_blank" rel="noopener">Terms</a><a href="https://itzmrolas.eu/privacy" target="_blank" rel="noopener">Privacy</a></nav>
 </div></div>
 <div id="break" class="screen" hidden><div class="card">
   <h1>Technical break</h1>
@@ -140,7 +147,7 @@ label[for=editBanner]{align-self:center}
 </div></div>
 <div id="app" hidden>
   <div id="me" hidden></div>
-  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="settings" hidden>Settings</button><button id="editBtn">Profile</button><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><button type="button" id="plus" title="Add image or emoji" aria-label="Add image or emoji"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><input id="text" maxlength="1000" autocomplete="off"><button>Send</button><div id="picker" hidden><div class="tabs"><button type="button" id="pickImage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Image</button><button type="button" id="pickEmoji"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Emoji</button><button type="button" id="pickCustom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/></svg>Custom</button></div><div id="grid" hidden></div></div></form></main>
+  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="settings" hidden>Settings</button><button id="editBtn">Profile</button><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><button type="button" id="plus" title="Add image or emoji" aria-label="Add image or emoji"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><input id="text" maxlength="1000" autocomplete="off"><button>Send</button><div id="picker" hidden><div class="tabs"><button type="button" id="pickImage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Image</button><button type="button" id="pickEmoji"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Emoji</button><button type="button" id="pickCustom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/></svg>Custom</button></div><div id="grid" hidden></div></div></form><nav class="legal"><a href="https://chat.itzmrolas.eu/terms" target="_blank" rel="noopener">Terms</a><a href="https://itzmrolas.eu/privacy" target="_blank" rel="noopener">Privacy</a></nav></main>
   <aside id="people"></aside>
 </div>
 <dialog id="edit">
