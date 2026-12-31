@@ -121,6 +121,8 @@ textarea{width:100%;font:inherit;color:var(--text);background:var(--field);borde
 #edit{max-height:calc(100dvh - 32px)}
 #editBtn{padding:5px 12px;font-size:13px;background:var(--field)}
 @media(max-width:640px){#editBtn{padding:5px 8px;font-size:12px}}
+#editBanner{width:56px;height:36px;padding:4px;cursor:pointer}
+label[for=editBanner]{align-self:center}
 </style>
 <div id="auth"><div class="card">
   <h1>Welcome to itzmrolas chat</h1>
@@ -144,6 +146,7 @@ textarea{width:100%;font:inherit;color:var(--text);background:var(--field);borde
   <div class="row"><input id="editPic" type="file" accept="image/*" aria-label="Profile picture"><button id="editReset">Use Google picture</button></div>
   <div class="row"><input id="editName" maxlength="32" placeholder="Display name" aria-label="Display name"></div>
   <div class="row"><textarea id="editBio" maxlength="300" rows="3" placeholder="Description" aria-label="Description"></textarea></div>
+  <div class="row"><label for="editBanner">Banner color</label><input id="editBanner" type="color"></div>
   <div class="row"><select id="editMode" aria-label="Status"><option value="online">Online (notifications on)</option><option value="dnd">Do not disturb (silent notifications)</option><option value="offline">Offline (appear offline, no notifications)</option></select></div>
   <div class="row"><button id="editSave">Save</button><button id="editClose">Cancel</button></div>
 </dialog>
