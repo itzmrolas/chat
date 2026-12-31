@@ -108,6 +108,19 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
 #profile h2,#profile p{padding:0 16px}
 #profile h2{font-size:20px}
 .status{color:var(--muted);font-size:13px}
+.pfp.dnd::after,.pic.dnd::after{content:"";position:absolute;background:linear-gradient(#fff,#fff) center/60% 22% no-repeat #f23f43;border-radius:50%;box-sizing:content-box}
+.pfp.dnd::after{right:-4px;bottom:-4px;width:10px;height:10px;border:3px solid var(--side)}
+.badges{display:flex;gap:6px;padding:8px 16px 0}
+.badges svg{display:block;width:22px;height:22px}
+#profile .bio{white-space:pre-wrap;margin-top:8px}
+#profile>button{display:block;width:calc(100% - 32px);margin:8px 16px 0;text-transform:capitalize}
+textarea{width:100%;font:inherit;color:var(--text);background:var(--field);border:0;border-radius:8px;padding:9px;resize:vertical}
+#editName{width:100%}
+#editPreview{justify-content:center}
+#editPreview .avatar{width:80px;height:80px;font-size:32px}
+#edit{max-height:calc(100dvh - 32px)}
+#editBtn{padding:5px 12px;font-size:13px;background:var(--field)}
+@media(max-width:640px){#editBtn{padding:5px 8px;font-size:12px}}
 </style>
 <div id="auth"><div class="card">
   <h1>Welcome to itzmrolas chat</h1>
@@ -122,9 +135,18 @@ button:disabled,input:disabled{opacity:.4;cursor:default}
 </div></div>
 <div id="app" hidden>
   <div id="me" hidden></div>
-  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="settings" hidden>Settings</button><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><button type="button" id="plus" title="Add image or emoji" aria-label="Add image or emoji"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><input id="text" maxlength="1000" autocomplete="off"><button>Send</button><div id="picker" hidden><div class="tabs"><button type="button" id="pickImage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Image</button><button type="button" id="pickEmoji"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Emoji</button><button type="button" id="pickCustom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/></svg>Custom</button></div><div id="grid" hidden></div></div></form></main>
+  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="settings" hidden>Settings</button><button id="editBtn">Profile</button><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><button type="button" id="plus" title="Add image or emoji" aria-label="Add image or emoji"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><input id="text" maxlength="1000" autocomplete="off"><button>Send</button><div id="picker" hidden><div class="tabs"><button type="button" id="pickImage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Image</button><button type="button" id="pickEmoji"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Emoji</button><button type="button" id="pickCustom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/></svg>Custom</button></div><div id="grid" hidden></div></div></form></main>
   <aside id="people"></aside>
 </div>
+<dialog id="edit">
+  <h2>Edit profile</h2>
+  <div class="row" id="editPreview"></div>
+  <div class="row"><input id="editPic" type="file" accept="image/*" aria-label="Profile picture"><button id="editReset">Use Google picture</button></div>
+  <div class="row"><input id="editName" maxlength="32" placeholder="Display name" aria-label="Display name"></div>
+  <div class="row"><textarea id="editBio" maxlength="300" rows="3" placeholder="Description" aria-label="Description"></textarea></div>
+  <div class="row"><select id="editMode" aria-label="Status"><option value="online">Online (notifications on)</option><option value="dnd">Do not disturb (silent notifications)</option><option value="offline">Offline (appear offline, no notifications)</option></select></div>
+  <div class="row"><button id="editSave">Save</button><button id="editClose">Cancel</button></div>
+</dialog>
 <dialog id="config">
   <h2>Settings</h2>
   <div class="row"><button id="setBreak"></button><button id="setMessages"></button><button id="setImages"></button><button id="export">Export messages and images</button></div>
