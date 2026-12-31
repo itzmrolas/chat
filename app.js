@@ -353,6 +353,7 @@ function post(extra) {
 
 function applySettings() {
   const admin = isAdmin(), onBreak = !admin && !!settings.break;
+  $('loading').hidden = true;
   $('app').hidden = onBreak;
   $('break').hidden = !onBreak;
   const paused = !admin && !!settings.noMessages;
@@ -517,6 +518,7 @@ $('modClose').onclick = () => $('mod').close();
 onAuthStateChanged(auth, user => {
   me = user;
   $('auth').hidden = !!user;
+  $('loading').hidden = !user; // signed in: keep spinning until the settings are loaded
   $('app').hidden = true; // shown once the settings are loaded
   $('break').hidden = $('picker').hidden = true;
   $('config').close();
