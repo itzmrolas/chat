@@ -13,7 +13,7 @@ const DAY = 24 * 60 * 60 * 1000, MONTH = 30 * DAY, YEAR = 365 * DAY;
 const EMOJIS = '😀 😂 🤣 😊 😍 😘 😎 🤔 😴 😭 😡 🥳 😅 🙃 😉 😇 🤯 😱 🤡 💀 👍 👎 👏 🙏 💪 👀 🔥 ✨ 🎉 ❤️ 💔 💯 ✅ ❌ 🎮 🍕'.split(' ');
 let recent = [], pinned = [], settings = {}, custom = new Map(), rate, sent = [], pausedUntil = 0, queue = Promise.resolve();
 let me, stop = [], timers = [];
-let myBan, bans = new Map(), people = [], msgs = [];
+let myBan, given = new Map(), bans = new Map(), people = [], msgs = [];
 let stick = true, lastId; // stick: keep the chat scrolled to the newest message
 
 // a ban has until: null, a timeout has an end time
@@ -71,15 +71,92 @@ function place(box, e) {
   box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + 'px';
   box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px';
 }
+const person = uid => people.find(p => p.uid === uid);
+const nameOf = (uid, fallback) => person(uid)?.nick || fallback;
+const picOf = (uid, fallback) => person(uid)?.pic || (uid === me.uid ? myPhoto() : person(uid)?.photoURL || fallback);
+const isOnline = u => !!u && u.mode !== 'offline' && Date.now() - u.seen.toMillis() < 150000;
+const dot = u => isOnline(u) ? (u.mode === 'dnd' ? ' dnd' : ' online') : '';
+const svg = body => `<svg viewBox="0 0 24 24">${body}</svg>`;
+const SHIELD = color => `<path fill="${color}" d="M12 1l9 4v6c0 6-4 10-9 12-5-2-9-6-9-12V5z"/>`;
+const ICONS = {
+  admin: svg('<path fill="#f5b731" d="M2 7l5 4 5-8 5 8 5-4-2 13H4z"/>'),
+  supporter: svg('<path fill="#ff5c9a" d="M12 21S2 15 2 8.5A5 5 0 0 1 12 6a5 5 0 0 1 10 2.5C22 15 12 21 12 21z"/>'),
+  verified: svg('<path fill="#3b9dff" d="M12 1l3 3h5v5l3 3-3 3v5h-5l-3 3-3-3H4v-5l-3-3 3-3V4h5z"/><path fill="none" stroke="#fff" stroke-width="2.5" d="M7 12l3.5 3.5L17 9"/>')
+};
+['#cd7f32', '#9aa4b2', '#d4a017', '#1fae8e', '#8b5cf6'].forEach((color, i) =>
+  ICONS[i + 1] = svg(SHIELD(color) + `<text x="12" y="16" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${i + 1}</text>`));
+function badgesFor(uid) {
+  const u = person(uid), b = given.get(uid) || {}, box = el('div', '');
+  const years = u?.since ? Math.min(5, Math.floor((Date.now() - u.since.toMillis()) / YEAR)) : 0;
+  box.className = 'badges';
+  for (const [key, title] of [['admin', 'Admin'], ['verified', 'Verified'], ['supporter', 'Supporter'], [years, years + (years > 1 ? ' years' : ' year')]]) {
+    if (key === years ? !years : key === 'admin' ? !u?.admin : !b[key]) continue;
+    const icon = el('span', '');
+    icon.innerHTML = ICONS[key];
+    icon.title = title;
+    box.append(icon);
+  }
+  return box;
+}
+// pictures are cropped square and shrunk to 256px, so any file size fits in the database
+async function shrink(file) {
+  const pic = await createImageBitmap(file), side = Math.min(pic.width, pic.height);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 256, 256);
+  g.drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, 256, 256);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+const askNotify = () => { if (window.Notification?.permission === 'default') Notification.requestPermission(); };
+function notify(m) {
+  const mode = person(me.uid)?.mode;
+  if (mode === 'offline' || !document.hidden || window.Notification?.permission !== 'granted') return;
+  try {
+    const n = new Notification(nameOf(m.uid, m.name), { body: m.text || 'Sent an image', icon: 'favicon.png', silent: mode === 'dnd' });
+    n.onclick = () => { focus(); n.close(); };
+  } catch (e) { console.error(e); } // some phone browsers do not allow this
+}
+let draft; // new picture: undefined = unchanged, '' = back to the Google one
+function editProfile() {
+  const u = person(me.uid) || {};
+  draft = undefined;
+  $('editName').value = u.nick || me.displayName;
+  $('editBio').value = u.bio || '';
+  $('editMode').value = u.mode || 'online';
+  $('editPic').value = '';
+  $('editPreview').replaceChildren(avatarFor(nameOf(me.uid, me.displayName), picOf(me.uid)));
+  $('edit').showModal();
+}
+async function saveProfile() {
+  askNotify();
+  const nick = $('editName').value.trim(), bio = $('editBio').value.trim();
+  if (!nick) return alert('Enter a display name');
+  if (badWord(nick) || badWord(bio)) return alert('BANNED WORD');
+  const data = { nick, bio, mode: $('editMode').value, seen: serverTimestamp(), ...(draft !== undefined && { pic: draft }) };
+  if (!person(me.uid)?.since) data.since = serverTimestamp();
+  try { await setDoc(doc(db, 'users', me.uid), data, { merge: true }); $('edit').close(); } catch (e) { fail(e); }
+}
 function showProfile(e, uid, name, photo) {
-  const box = $('profile'), u = people.find(p => p.uid === uid);
-  const online = !!u && !active(bans.get(uid)) && Date.now() - u.seen.toMillis() < 150000;
-  const banner = el('div', ''), pic = el('div', ''), status = el('p', online ? 'Online' : 'Offline');
+  const box = $('profile'), u = person(uid);
+  const state = active(bans.get(uid)) ? '' : dot(u);
+  const banner = el('div', ''), pic = el('div', ''), status = el('p', state === ' dnd' ? 'Do not disturb' : state ? 'Online' : 'Offline');
   banner.className = 'banner';
-  pic.className = 'pic' + (online ? ' online' : '');
-  pic.append(avatarFor(name, uid === me.uid ? myPhoto() : u?.photoURL || photo));
+  pic.className = 'pic' + state;
+  pic.append(avatarFor(nameOf(uid, name), picOf(uid, photo)));
   status.className = 'status';
-  box.replaceChildren(banner, pic, el('h2', name), status);
+  const bio = el('p', u?.bio || '');
+  bio.className = 'bio';
+  box.replaceChildren(banner, pic, el('h2', nameOf(uid, name)), status, badgesFor(uid), bio);
+  if (uid === me.uid) box.append(el('button', 'Edit profile', () => { box.hidden = true; editProfile(); }));
+  if (isAdmin()) for (const key of ['supporter', 'verified']) {
+    const has = given.get(uid)?.[key];
+    box.append(el('button', (has ? 'Remove ' : 'Give ') + key, () => {
+      box.hidden = true;
+      setDoc(doc(db, 'badges', uid), { [key]: !has }, { merge: true }).catch(fail);
+    }));
+  }
   box.hidden = false;
   place(box, e);
 }
@@ -154,14 +231,14 @@ function row(d) {
   const r = el('div', ''), when = m.time.toDate().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
   if (m.join) {
     r.className = 'join';
-    r.append(`→ ${m.name} logged in `, el('small', when));
+    r.append(`→ ${nameOf(m.uid, m.name)} logged in `, el('small', when));
     if (isAdmin()) r.append(menuFor(d, m));
     return r;
   }
   r.oncontextmenu = e => openContext(e, d, m);
   const header = el('div', '');
   header.className = 'message-header';
-  const face = avatarFor(m.name, m.uid === me.uid ? myPhoto() : m.photoURL), author = el('strong', m.name);
+  const face = avatarFor(nameOf(m.uid, m.name), picOf(m.uid, m.photoURL)), author = el('strong', nameOf(m.uid, m.name));
   face.onclick = author.onclick = e => showProfile(e, m.uid, m.name, m.photoURL);
   face.classList.add('clickable');
   author.className = 'clickable';
@@ -191,7 +268,10 @@ function member(uid, name, photo, note) {
   const n = el('div', ''), label = el('span', note ? `${name} (${note})` : name);
   n.className = 'member';
   n.title = note || name;
-  n.append(avatarFor(name, photo), label);
+  const face = el('span', '');
+  face.className = 'pfp' + (active(bans.get(uid)) ? '' : dot(person(uid)));
+  face.append(avatarFor(name, picOf(uid, photo)));
+  n.append(face, label);
   n.classList.add('clickable');
   n.tabIndex = 0;
   n.onclick = e => showProfile(e, uid, name, photo);
@@ -205,9 +285,8 @@ function member(uid, name, photo, note) {
 }
 function renderPeople() {
   const restricted = [...bans].filter(([, b]) => active(b));
-  const listed = people.filter(u => !active(bans.get(u.uid))).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  const isOnline = u => Date.now() - u.seen.toMillis() < 150000;
-  const rowFor = u => member(u.uid, u.name, u.photoURL);
+  const listed = people.filter(u => !active(bans.get(u.uid))).sort((a, b) => (a.nick || a.name || '').localeCompare(b.nick || b.name || ''));
+  const rowFor = u => member(u.uid, u.nick || u.name, u.photoURL);
   $('people').replaceChildren(el('p', 'Online'), ...listed.filter(isOnline).map(rowFor));
   const offline = listed.filter(u => !isOnline(u));
   if (offline.length) $('people').append(el('p', 'Offline'), ...offline.map(u => {
@@ -373,11 +452,12 @@ async function cleanup() {
     const b = writeBatch(db);
     b.delete(u.ref);
     b.delete(doc(db, 'emails', u.id));
+    b.delete(doc(db, 'badges', u.id));
     await b.commit();
   }
 }
 
-$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(({ user }) => write(user.uid, user.email === ADMIN, {
+$('login').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).then(async ({ user }) => (await getDoc(doc(db, 'users', user.uid))).data()?.mode === 'offline' || write(user.uid, user.email === ADMIN, {
   uid: user.uid,
   name: user.displayName,
   text: '',
@@ -413,6 +493,19 @@ for (const d of document.querySelectorAll('dialog')) d.onclick = e => {
 };
 addEventListener('keydown', e => { if (e.key === 'Escape') $('context').hidden = $('profile').hidden = $('picker').hidden = true; });
 addEventListener('resize', () => $('context').hidden = $('profile').hidden = true);
+$('editBtn').onclick = editProfile;
+addEventListener('click', () => { if (me) askNotify(); });
+$('editSave').onclick = saveProfile;
+$('editClose').onclick = () => $('edit').close();
+$('editReset').onclick = () => { draft = ''; $('editPreview').replaceChildren(avatarFor(me.displayName, myPhoto())); };
+$('editPic').onchange = async () => {
+  const file = $('editPic').files[0];
+  if (!file) return;
+  try {
+    draft = await shrink(file);
+    $('editPreview').replaceChildren(avatarFor('', draft));
+  } catch { alert('Could not read that picture'); }
+};
 $('help').onclick = () => alert(HELP);
 $('logout').onclick = () => signOut(auth);
 $('modClose').onclick = () => $('mod').close();
@@ -429,6 +522,8 @@ onAuthStateChanged(auth, user => {
   timers.forEach(clearInterval); timers = [];
   myBan = null; bans = new Map(); people = []; msgs = []; stick = true; lastId = null;
   $('mod').close();
+  $('edit').close();
+  given = new Map();
   $('log').replaceChildren();
   $('people').replaceChildren();
   if (!user) return;
@@ -446,12 +541,18 @@ onAuthStateChanged(auth, user => {
       if (rate?.pausedAt) pausedUntil = Math.max(pausedUntil, Math.min(rate.pausedAt.toMillis(), Date.now()) + 60000);
     }, fail));
   const isBanned = () => myBan?.until === null;
-  const ping = () => { if (!isBanned()) setDoc(doc(db, 'users', user.uid), { name: user.displayName, photoURL: myPhoto(), seen: serverTimestamp() }).catch(() => {}); };
+  const ping = async () => {
+    if (isBanned()) return;
+    const ref = doc(db, 'users', user.uid);
+    const old = (await getDoc(ref)).data();
+    await setDoc(ref, { name: user.displayName, photoURL: myPhoto(), seen: serverTimestamp(), admin: user.email === ADMIN, ...(!old?.since && { since: serverTimestamp() }) }, { merge: true });
+  };
+  const beat = () => ping().catch(console.error);
   const tidy = () => cleanup().catch(console.error);
   // permission-denied here means we were just banned, which the ban listener handles
   const denied = e => { if (e.code !== 'permission-denied') fail(e); };
-  let offMessages, offUsers, offPinned;
-  const disconnect = () => { offMessages?.(); offUsers?.(); offPinned?.(); offMessages = offUsers = offPinned = null; };
+  let offMessages, offUsers, offPinned, offBadges;
+  const disconnect = () => { offMessages?.(); offUsers?.(); offPinned?.(); offBadges?.(); offMessages = offUsers = offPinned = offBadges = null; };
   // pinned messages stay visible even when they are older than a month
   const merge = () => {
     const all = new Map([...pinned, ...recent].map(d => [d.id, d]));
@@ -461,22 +562,30 @@ onAuthStateChanged(auth, user => {
   };
   const listen = () => {
     offMessages?.();
+    let first = true;
     offMessages = onSnapshot(query(messages, where('time', '>', new Date(Date.now() - MONTH)), orderBy('time'), limitToLast(100)), snap => {
       const log = $('log'), last = snap.docs.at(-1);
       stick = !msgs.length || log.scrollHeight - log.scrollTop - log.clientHeight < 80 ||
         (last?.id !== lastId && last?.data().uid === me.uid);
       lastId = last?.id;
+      if (!first) for (const c of snap.docChanges()) {
+        const m = c.doc.data();
+        if (c.type === 'added' && !m.join && m.uid !== me.uid && m.time && c.newIndex === snap.size - 1) notify(m);
+      }
+      first = false;
       recent = snap.docs;
       merge();
     }, denied);
   };
   const connect = () => {
-    listen(); ping(); tidy();
+    listen(); beat(); tidy();
+    offBadges = onSnapshot(collection(db, 'badges'), s => { given = new Map(s.docs.map(d => [d.id, d.data()])); }, denied);
     offPinned = onSnapshot(query(messages, where('pinned', '==', true)), s => { pinned = s.docs; merge(); }, denied);
     setDoc(doc(db, 'emails', user.uid), { email: user.email }).catch(console.error);
     offUsers = onSnapshot(collection(db, 'users'), s => {
       people = s.docs.map(d => ({ uid: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
       renderPeople();
+      render();
     }, denied);
   };
   stop.push(disconnect, onSnapshot(doc(db, 'bans', user.uid), s => {
@@ -495,7 +604,7 @@ onAuthStateChanged(auth, user => {
     render(); renderPeople();
   }, fail));
   timers = [
-    setInterval(() => { ping(); if (!isBanned()) renderPeople(); }, 60000),
+    setInterval(() => { beat(); if (!isBanned()) renderPeople(); }, 60000),
     setInterval(() => { if (!isBanned()) { tidy(); listen(); } }, 3600000)
   ];
 });
