@@ -92,9 +92,9 @@ service cloud.firestore {
       allow write: if request.auth != null && request.auth.uid == uid &&
         request.resource.data.keys().hasOnly(['email']) &&
         request.resource.data.email == request.auth.token.email;
-      // removed together with a profile that was inactive for a year
-      allow delete: if request.auth != null && !banned() &&
-        stale(uid);
+      // removed by the admin, or together with a profile that was inactive for a year
+      allow delete: if isAdmin() || (request.auth != null && !banned() &&
+        stale(uid));
     }
 
     // supporter and verified badges, given by the admin
@@ -120,8 +120,8 @@ service cloud.firestore {
         request.resource.data.get('mode', 'online') in ['online', 'dnd', 'offline'] &&
         request.resource.data.get('pic', '').size() <= 200000 &&
         request.resource.data.get('pic', '').matches('(data:image/jpeg;base64,.*)?');
-      allow delete: if request.auth != null && !banned() &&
-        stale(uid);
+      allow delete: if isAdmin() || (request.auth != null && !banned() &&
+        stale(uid));
     }
 
     match /channels/general/messages/{id} {
