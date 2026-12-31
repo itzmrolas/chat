@@ -124,6 +124,7 @@ function editProfile() {
   draft = undefined;
   $('editName').value = u.nick || me.displayName;
   $('editBio').value = u.bio || '';
+  $('editBanner').value = u.banner || '#000000';
   $('editMode').value = u.mode || 'online';
   $('editPic').value = '';
   $('editPreview').replaceChildren(avatarFor(nameOf(me.uid, me.displayName), picOf(me.uid)));
@@ -134,7 +135,7 @@ async function saveProfile() {
   const nick = $('editName').value.trim(), bio = $('editBio').value.trim();
   if (!nick) return alert('Enter a display name');
   if (badWord(nick) || badWord(bio)) return alert('BANNED WORD');
-  const data = { nick, bio, mode: $('editMode').value, seen: serverTimestamp(), ...(draft !== undefined && { pic: draft }) };
+  const data = { nick, bio, banner: $('editBanner').value, mode: $('editMode').value, seen: serverTimestamp(), ...(draft !== undefined && { pic: draft }) };
   if (!person(me.uid)?.since) data.since = serverTimestamp();
   try { await setDoc(doc(db, 'users', me.uid), data, { merge: true }); $('edit').close(); } catch (e) { fail(e); }
 }
@@ -143,6 +144,7 @@ function showProfile(e, uid, name, photo) {
   const state = active(bans.get(uid)) ? '' : dot(u);
   const banner = el('div', ''), pic = el('div', ''), status = el('p', state === ' dnd' ? 'Do not disturb' : state ? 'Online' : 'Offline');
   banner.className = 'banner';
+  banner.style.background = u?.banner || '#000000';
   pic.className = 'pic' + state;
   pic.append(avatarFor(nameOf(uid, name), picOf(uid, photo)));
   status.className = 'status';
