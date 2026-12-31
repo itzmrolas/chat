@@ -448,7 +448,10 @@ async function cleanup() {
   const old = await getDocs(query(messages, where('time', '<', new Date(Date.now() - MONTH - 60000)), limit(200)));
   await Promise.all(old.docs.filter(d => !d.data().pinned).map(d => deleteDoc(d.ref)));
   const gone = await getDocs(query(collection(db, 'users'), where('seen', '<', new Date(Date.now() - YEAR - 60000)), limit(100)));
-  for (const u of gone.docs) {
+  const badges = await getDocs(collection(db, 'badges'));
+  const verified = new Set(badges.docs.filter(d => d.data().verified).map(d => d.id));
+  // the admin and verified people are never removed
+  for (const u of gone.docs.filter(d => !d.data().admin && !verified.has(d.id))) {
     const b = writeBatch(db);
     b.delete(u.ref);
     b.delete(doc(db, 'emails', u.id));
