@@ -123,8 +123,11 @@ textarea{width:100%;font:inherit;color:var(--text);background:var(--field);borde
 @media(max-width:640px){#editBtn{padding:5px 8px;font-size:12px}}
 #editBanner{width:56px;height:36px;padding:4px;cursor:pointer}
 label[for=editBanner]{align-self:center}
+.spinner{width:44px;height:44px;border:4px solid #fff3;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
-<div id="auth"><div class="card">
+<div id="loading" class="screen" role="status" aria-label="Loading"><div class="spinner"></div></div>
+<div id="auth" hidden><div class="card">
   <h1>Welcome to itzmrolas chat</h1>
   <p>Sign in to start chatting.</p>
   <button id="login">Sign in with Google</button>
