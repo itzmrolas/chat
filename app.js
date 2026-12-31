@@ -37,6 +37,16 @@ async function seeEmail(uid, name) {
     alert(s.exists() ? `${name}: ${s.data().email}` : `No email saved for ${name} yet. It is saved the next time they open the chat.`);
   } catch (e) { fail(e); }
 }
+// removes the profile, saved email and badges; the Firebase sign-in account stays
+async function deleteProfile(uid, name) {
+  try {
+    const email = (await getDoc(doc(db, 'emails', uid))).data()?.email;
+    if (!confirm(`Delete the profile of ${name}?\n\nEmail: ${email || 'not saved'}\nNote it down to disable the account in Firebase. Unless they are banned, the profile can come back.`)) return;
+    const b = writeBatch(db);
+    for (const c of ['users', 'emails', 'badges']) b.delete(doc(db, c, uid));
+    await b.commit();
+  } catch (e) { fail(e); }
+}
 function toggleHeart(d, m) {
   if (active(myBan)) return alert(banText(myBan));
   const mine = (m.hearts || []).includes(me.uid);
@@ -159,6 +169,7 @@ function showProfile(e, uid, name, photo) {
       setDoc(doc(db, 'badges', uid), { [key]: !has }, { merge: true }).catch(fail);
     }));
   }
+  if (isAdmin() && u && uid !== me.uid) box.append(el('button', 'Delete profile', () => { box.hidden = true; deleteProfile(uid, nameOf(uid, name)); }));
   box.hidden = false;
   place(box, e);
 }
