@@ -1,173 +1,170 @@
-<!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>itzmrolas - chatroom</title>
-<link rel="icon" type="image/png" href="favicon.png">
-<style>
-:root{color-scheme:dark;--rail:#121318;--side:#1a1c23;--chat:#23252e;--field:#2f323d;--text:#dfe1e8;--muted:#969baa;--accent:#6c6cf5;--green:#23a55a}
-*{box-sizing:border-box;margin:0}
-body{height:100dvh;background:var(--chat);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-input,button{font:inherit;color:var(--text);border:0;border-radius:8px;padding:9px 14px;background:var(--field)}
-button{cursor:pointer;background:var(--accent);color:#fff;transition:filter .15s}
-button:hover{filter:brightness(1.15)}
-h1,h2,strong{font-weight:500}
-[hidden]{display:none!important}
-#auth,.screen{height:100%;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 30% 20%,#4a3fb0,#121318 65%)}
-.card{width:100%;max-width:380px;padding:40px 28px;text-align:center;background:var(--chat);border-radius:16px;box-shadow:0 24px 60px #0009}
-.card p{color:var(--muted);margin-top:8px}
-#login{width:100%;margin-top:28px;padding:12px}
-#app{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:100%;height:100%}
-aside{background:var(--side);min-height:0}
-header{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-weight:500;box-shadow:0 1px 3px #0006}
-aside p{padding:18px 16px 6px;font-size:13px;font-weight:500;color:var(--muted)}
-aside{overflow:auto}
-.member{display:flex;align-items:center;gap:12px;margin:0 8px;padding:6px 8px;border-radius:6px}
-.member:hover{background:var(--field)}
-.member span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.off{opacity:.4}
-.avatar{width:32px;height:32px;flex:none;border-radius:50%;object-fit:cover;user-select:none;-webkit-user-select:none}
-.letter{display:inline-grid;place-items:center;background:#000;color:#fff;font-weight:500}
-.pfp{position:relative;display:flex;flex:none}
-.pfp.online::after{content:"";position:absolute;right:-4px;bottom:-4px;width:10px;height:10px;border:3px solid var(--side);border-radius:50%;background:var(--green);box-sizing:content-box}
-main{display:flex;flex-direction:column;min-width:0;min-height:0}
-h2{font-size:16px}
-#logout{padding:5px 12px;font-size:13px;background:var(--field)}
-#log{flex:1;overflow:auto;padding-bottom:16px;overflow-wrap:anywhere}
-#log>div{position:relative;margin-top:12px;padding:2px 16px 2px 72px;min-height:44px;white-space:pre-wrap}
-#log>div:hover{background:#0000002b}
-.message-header{display:flex;align-items:center;gap:8px}
-.message-header strong{font-weight:500}
-.message-header .avatar{position:absolute;left:16px;top:3px;width:40px;height:40px}
-small{font-size:12px;color:var(--muted)}
-#log>div>img{display:block;max-width:min(360px,100%);margin-top:6px;border-radius:8px}
-.menu{position:relative}
-.menu summary{list-style:none;cursor:pointer;padding:0 7px;border-radius:6px;color:var(--muted);user-select:none}
-.menu summary::-webkit-details-marker{display:none}
-.menu summary:hover,.menu[open] summary{background:var(--field);color:var(--text)}
-.menu div{position:absolute;top:100%;left:0;z-index:1;min-width:120px;padding:6px;background:var(--rail);border-radius:8px;box-shadow:0 8px 24px #0008}
-.menu button{display:block;width:100%;text-align:left;background:none}
-.menu button:hover{background:var(--accent)}
-@media(hover:hover){.menu{opacity:0}#log>div:hover .menu,.menu[open],.menu:focus-within{opacity:1}}
-#send{display:flex;align-items:center;gap:6px;margin:0 16px 20px;padding:6px 8px;border-radius:10px;background:var(--field)}
-#send #plus{padding:0;width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--muted);color:var(--field)}
-#text{flex:1;min-width:0;background:none;outline:none}
-@media(max-width:1000px){#app{grid-template-columns:180px minmax(0,1fr)}}
-@media(max-width:640px){#app{grid-template-columns:60px minmax(0,1fr)}aside p,.member span:last-child{display:none}.member{padding:8px 6px;margin:0}}
-aside{order:-1}
-main>header{position:relative;justify-content:center}
-.brand{font-size:16px;white-space:nowrap}
-#logout{position:absolute;right:16px;color:#ff5c5c}
-#send{width:calc(100% - 32px);max-width:600px;margin:0 auto 20px}
-@media(max-width:640px){main>header{justify-content:flex-start;padding:0 8px}.brand{font-size:13px}#logout{right:8px}}
-main{position:relative}
-#log{padding-bottom:84px}
-#send{position:absolute;left:0;right:0;bottom:16px;margin:0 auto;z-index:2;border-radius:24px;padding:6px 6px 6px 10px;box-shadow:0 4px 16px #0006}
-#send button{border-radius:18px;padding:7px 18px}
-.clickable{cursor:pointer}
-dialog{margin:auto;width:min(340px,calc(100% - 32px));padding:20px;border:0;border-radius:12px;background:var(--side);color:var(--text);box-shadow:0 24px 60px #0009}
-dialog::backdrop{background:#0008}
-dialog p{color:var(--muted);font-size:13px}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-#modTime{width:80px}
-select{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:8px;padding:9px;flex:1}
-.actions{position:absolute;right:16px;display:flex;gap:6px}
-#help{padding:5px 12px;font-size:13px;background:var(--field)}
-#logout{position:static}
-@media(max-width:640px){.actions{right:8px}#help,#logout{padding:5px 8px;font-size:12px}}
-#log>div.join{min-height:0;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px}
-.heart{display:block;width:max-content;margin-top:2px;padding:0 8px;font-size:13px;line-height:20px;background:none;color:var(--muted)}
-.heart.has{background:var(--field)}
-.heart.mine{color:#ff5c7a}
-@media(hover:hover){.heart:not(.has){opacity:0}#log>div:hover .heart,.heart:focus-visible{opacity:1}}
-.emoji{width:22px;height:22px;object-fit:contain;vertical-align:middle}
-#log>div>img.emoji{display:inline-block;margin:0;border-radius:0}
-button:disabled,input:disabled{opacity:.4;cursor:default}
-#config{width:min(420px,calc(100% - 32px))}
-#config h3{font-size:14px;font-weight:500;margin-top:20px}
-#config input{min-width:0;flex:1}
-#emojiList>div{display:flex;align-items:center;gap:8px;margin-top:8px}
-#emojiList button{margin-left:auto;padding:3px 10px;font-size:13px}
-#settings{padding:5px 12px;font-size:13px;background:var(--field)}
-@media(max-width:640px){.actions{gap:3px}#settings{padding:5px 8px;font-size:12px}.brand{display:none}}
-#picker{position:absolute;left:0;bottom:calc(100% + 8px);width:min(296px,100%);padding:6px;background:var(--rail);border:1px solid var(--field);border-radius:16px;box-shadow:0 12px 32px #000a}
-#picker::after{content:"";position:absolute;left:18px;bottom:-6px;width:10px;height:10px;background:var(--rail);border:solid var(--field);border-width:0 1px 1px 0;transform:rotate(45deg)}
-.tabs{display:flex;gap:4px}
-#send .tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px 8px;border-radius:11px;background:none;color:var(--muted);font-size:12px}
-#send .tabs button:hover:enabled,#send .tabs button[aria-pressed=true]{background:var(--field);color:var(--text)}
-#grid{display:flex;flex-wrap:wrap;align-content:flex-start;max-height:184px;overflow:auto;margin-top:6px;padding-top:6px;border-top:1px solid var(--field);color:var(--muted);font-size:13px}
-#send #grid button{width:12.5%;height:36px;display:grid;place-items:center;padding:0;border-radius:8px;background:none;font-size:20px}
-#send #grid button:hover{background:var(--field)}
-#context{position:fixed;z-index:10;min-width:180px;padding:6px;background:var(--rail);border:1px solid var(--field);border-radius:12px;box-shadow:0 12px 32px #000a}
-#context button{display:block;width:100%;text-align:left;background:none;padding:7px 12px}
-#context button:hover{background:var(--accent)}
-#profile{position:fixed;z-index:9;width:min(280px,calc(100% - 16px));padding-bottom:16px;overflow:hidden;background:var(--rail);border:1px solid var(--field);border-radius:14px;box-shadow:0 16px 40px #000b;overflow-wrap:anywhere}
-.banner{height:80px;background:#000}
-.pic{position:relative;width:80px;height:80px;margin:-40px 0 8px 16px;border:6px solid var(--rail);border-radius:50%;background:var(--rail);box-sizing:content-box}
-.pic .avatar{width:80px;height:80px;font-size:32px}
-.pic::after{content:"";position:absolute;right:0;bottom:0;width:14px;height:14px;border:4px solid var(--rail);border-radius:50%;background:var(--muted);box-sizing:content-box}
-.pic.online::after{background:var(--green)}
-#profile h2,#profile p{padding:0 16px}
-#profile h2{font-size:20px}
-.status{color:var(--muted);font-size:13px}
-.pfp.dnd::after,.pic.dnd::after{content:"";position:absolute;background:linear-gradient(#fff,#fff) center/60% 22% no-repeat #f23f43;border-radius:50%;box-sizing:content-box}
-.pfp.dnd::after{right:-4px;bottom:-4px;width:10px;height:10px;border:3px solid var(--side)}
-.badges{display:flex;gap:6px;padding:8px 16px 0}
-.badges svg{display:block;width:22px;height:22px}
-#profile .bio{white-space:pre-wrap;margin-top:8px}
-#profile>button{display:block;width:calc(100% - 32px);margin:8px 16px 0;text-transform:capitalize}
-textarea{width:100%;font:inherit;color:var(--text);background:var(--field);border:0;border-radius:8px;padding:9px;resize:vertical}
-#editName{width:100%}
-#editPreview{justify-content:center}
-#editPreview .avatar{width:80px;height:80px;font-size:32px}
-#edit{max-height:calc(100dvh - 32px)}
-#editBtn{padding:5px 12px;font-size:13px;background:var(--field)}
-@media(max-width:640px){#editBtn{padding:5px 8px;font-size:12px}}
-</style>
-<div id="auth"><div class="card">
-  <h1>Welcome to itzmrolas chat</h1>
-  <p>Sign in to start chatting.</p>
-  <button id="login">Sign in with Google</button>
-  <p id="err" role="alert"></p>
-</div></div>
-<div id="break" class="screen" hidden><div class="card">
-  <h1>Technical break</h1>
-  <p>The chat will be back soon.</p>
-  <p><button id="breakLogout">Sign out</button></p>
-</div></div>
-<div id="app" hidden>
-  <div id="me" hidden></div>
-  <main><header><h1 class="brand">itzmrolas - chatroom</h1><h2 id="title" hidden></h2><div class="actions"><button id="settings" hidden>Settings</button><button id="editBtn">Profile</button><button id="help">Help</button><button id="logout">Sign out</button></div></header><div id="log"></div><form id="send" onsubmit="return false"><button type="button" id="plus" title="Add image or emoji" aria-label="Add image or emoji"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="file" type="file" accept="image/*" hidden><input id="text" maxlength="1000" autocomplete="off"><button>Send</button><div id="picker" hidden><div class="tabs"><button type="button" id="pickImage"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>Image</button><button type="button" id="pickEmoji"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Emoji</button><button type="button" id="pickCustom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z"/></svg>Custom</button></div><div id="grid" hidden></div></div></form></main>
-  <aside id="people"></aside>
-</div>
-<dialog id="edit">
-  <h2>Edit profile</h2>
-  <div class="row" id="editPreview"></div>
-  <div class="row"><input id="editPic" type="file" accept="image/*" aria-label="Profile picture"><button id="editReset">Use Google picture</button></div>
-  <div class="row"><input id="editName" maxlength="32" placeholder="Display name" aria-label="Display name"></div>
-  <div class="row"><textarea id="editBio" maxlength="300" rows="3" placeholder="Description" aria-label="Description"></textarea></div>
-  <div class="row"><select id="editMode" aria-label="Status"><option value="online">Online (notifications on)</option><option value="dnd">Do not disturb (silent notifications)</option><option value="offline">Offline (appear offline, no notifications)</option></select></div>
-  <div class="row"><button id="editSave">Save</button><button id="editClose">Cancel</button></div>
-</dialog>
-<dialog id="config">
-  <h2>Settings</h2>
-  <div class="row"><button id="setBreak"></button><button id="setMessages"></button><button id="setImages"></button><button id="export">Export messages and images</button></div>
-  <h3>Custom emojis</h3>
-  <div class="row"><input id="emojiName" maxlength="32" placeholder="name" aria-label="Emoji name"><input id="emojiFile" type="file" accept="image/*" aria-label="Emoji picture"><button id="emojiAdd">Add emoji</button></div>
-  <div id="emojiList"></div>
-  <h3>Stats</h3>
-  <div id="stats"></div>
-  <div class="row"><button id="setClose">Close</button></div>
-</dialog>
-<div id="context" hidden></div>
-<div id="profile" hidden></div>
-<dialog id="mod">
-  <h2 id="modName"></h2><p id="modState"></p>
-  <div class="row"><input id="modTime" type="number" min="1" value="10" aria-label="Timeout length"><select id="modUnit" aria-label="Time unit"><option value="60000">minutes</option><option value="3600000">hours</option><option value="86400000">days</option></select><button id="modMute">Timeout</button></div>
-  <div class="row"><button id="modEmail">See Email</button><button id="modBan">Ban</button><button id="modUnban">Unban</button><button id="modClose">Cancel</button></div>
-</dialog>
-<script>
-const report = m => alert('Chat error: ' + m);
-addEventListener('error', e => { if (e.target.tagName !== 'IMG') report(e.message || 'could not load ' + (e.target.src || 'a file')); }, true);
-addEventListener('unhandledrejection', e => report(e.reason?.message || e.reason));
-</script>
-<script src="config.js"></script>
-<script src="app.js" type="module"></script>
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null &&
+        request.auth.token.email == 'aleksanderswigost@gmail.com';
+    }
+
+    function clean(text) {
+      return !text.lower().matches('(?s).*(nigger|nigga).*');
+    }
+
+    function banPath() {
+      return /databases/$(database)/documents/bans/$(request.auth.uid);
+    }
+
+    // until == null is a ban, a timestamp is a timeout
+    function banned() {
+      return exists(banPath()) && get(banPath()).data.until == null;
+    }
+
+    function muted() {
+      return exists(banPath()) &&
+        (get(banPath()).data.until == null || get(banPath()).data.until > request.time);
+    }
+
+    function flag(name) {
+      return exists(/databases/$(database)/documents/settings/app) &&
+        get(/databases/$(database)/documents/settings/app).data.get(name, false) == true;
+    }
+
+    function mine(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // one counter write per message, max 20 per 10 s, nothing during a 60 s pause
+    function withinLimit(id) {
+      let rate = getAfter(/databases/$(database)/documents/rate/$(request.auth.uid)).data;
+      return rate.msg == id &&
+        rate.get('pausedAt', timestamp.value(0)) < request.time - duration.value(60, 's');
+    }
+
+    match /settings/app {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    match /emojis/{name} {
+      allow read: if request.auth != null && !banned();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin() && name.matches('[a-z0-9_]{2,32}') &&
+        request.resource.data.keys().hasOnly(['data']) &&
+        request.resource.data.data.matches('data:image/png;base64,.*') &&
+        request.resource.data.data.size() <= 50000;
+    }
+
+    match /rate/{uid} {
+      allow read: if mine(uid);
+      allow create: if mine(uid) &&
+        request.resource.data.keys().hasOnly(['msg', 'start', 'count']) &&
+        request.resource.data.start == request.time &&
+        request.resource.data.count == 1;
+      allow update: if mine(uid) &&
+        ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pausedAt']) &&
+            request.resource.data.pausedAt == request.time) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['msg', 'start', 'count']) &&
+            ((request.resource.data.count == 1 && request.resource.data.start == request.time &&
+                resource.data.start < request.time - duration.value(10, 's')) ||
+              (request.resource.data.start == resource.data.start &&
+                request.resource.data.count == resource.data.count + 1 &&
+                request.resource.data.count <= 20))));
+    }
+
+    match /bans/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /emails/{uid} {
+      allow read: if isAdmin();
+      allow write: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['email']) &&
+        request.resource.data.email == request.auth.token.email;
+      // removed together with a profile that was inactive for a year
+      allow delete: if request.auth != null && !banned() &&
+        get(/databases/$(database)/documents/users/$(uid)).data.seen < request.time - duration.value(365, 'd');
+    }
+
+    // supporter and verified badges, given by the admin
+    match /badges/{uid} {
+      allow read: if request.auth != null && !banned();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || (request.auth != null && !banned() &&
+        get(/databases/$(database)/documents/users/$(uid)).data.seen < request.time - duration.value(365, 'd'));
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && !banned();
+      allow create, update: if request.auth != null && !banned() &&
+        request.auth.uid == uid &&
+        request.resource.data.seen == request.time &&
+        request.resource.data.keys().hasOnly(['name', 'photoURL', 'seen', 'since', 'admin', 'nick', 'pic', 'bio', 'mode']) &&
+        // the account age starts once and can't be changed
+        request.resource.data.since == (resource == null ? request.time : resource.data.get('since', request.time)) &&
+        (isAdmin() || request.resource.data.get('admin', false) == false) &&
+        request.resource.data.get('nick', '').size() <= 32 && clean(request.resource.data.get('nick', '')) &&
+        request.resource.data.get('bio', '').size() <= 300 && clean(request.resource.data.get('bio', '')) &&
+        request.resource.data.get('mode', 'online') in ['online', 'dnd', 'offline'] &&
+        request.resource.data.get('pic', '').size() <= 200000 &&
+        request.resource.data.get('pic', '').matches('(data:image/jpeg;base64,.*)?');
+      allow delete: if request.auth != null && !banned() &&
+        resource.data.seen < request.time - duration.value(365, 'd');
+    }
+
+    match /channels/general/messages/{id} {
+      allow read: if request.auth != null && !banned();
+
+      allow create: if request.auth != null && !muted() &&
+        request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'time', 'img', 'photoURL', 'join']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.time == request.time &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() <= 1000 &&
+        (request.resource.data.text.size() > 0 ||
+          request.resource.data.get('join', false) == true ||
+          request.resource.data.get('img', '').matches('data:image/jpeg;base64,.*')) &&
+        request.resource.data.get('img', '').size() <= 700000 &&
+        clean(request.resource.data.text) &&
+        (request.resource.data.get('join', false) != true ||
+          (request.resource.data.text == '' && !('img' in request.resource.data))) &&
+        (isAdmin() || (withinLimit(id) && !flag('break') &&
+          (request.resource.data.get('join', false) == true || !flag('noMessages')) &&
+          (!('img' in request.resource.data) || !flag('noImages'))));
+
+      allow update: if request.auth != null && !muted() &&
+        (isAdmin() || (!flag('break') && !flag('noMessages'))) &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited']) &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() > 0 &&
+        request.resource.data.text.size() <= 1000 &&
+        clean(request.resource.data.text);
+
+      // the admin can pin any message and edit its text
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'pinned']) &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() <= 1000 &&
+        clean(request.resource.data.text) &&
+        request.resource.data.get('pinned', false) is bool;
+
+      // hearts: you can only add or remove your own
+      allow update: if request.auth != null && !muted() &&
+        (isAdmin() || !flag('break')) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts']) &&
+        request.resource.data.hearts is list &&
+        request.resource.data.hearts.size() == request.resource.data.hearts.toSet().size() &&
+        request.resource.data.hearts.toSet().difference(resource.data.get('hearts', []).toSet()).hasOnly([request.auth.uid]) &&
+        resource.data.get('hearts', []).toSet().difference(request.resource.data.hearts.toSet()).hasOnly([request.auth.uid]);
+
+      allow delete: if request.auth != null && !banned() &&
+        (resource.data.uid == request.auth.uid ||
+         isAdmin() ||
+         (resource.data.get('pinned', false) != true &&
+           resource.data.time < request.time - duration.value(30, 'd')));
+    }
+  }
+}
